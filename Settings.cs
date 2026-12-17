@@ -1,0 +1,127 @@
+using System;
+using System.Text;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace GpuRescue
+{
+    public class HotKeyDef
+    {
+        public const uint ALT = 1, CTRL = 2, SHIFT = 4;
+        public uint Mods; public Keys Key;
+        public HotKeyDef(uint mods, Keys key) { Mods = mods; Key = key; }
+        public bool IsValid { get { return Key != Keys.None && Mods != 0; } }
+        public bool SameAs(HotKeyDef o) { return o != null && o.Mods == Mods && o.Key == Key; }
+        public override string ToString()
+        {
+            StringBuilder sb = new StringBuilder();
+            if ((Mods & CTRL) != 0) sb.Append("Ctrl+");
+            if ((Mods & ALT) != 0) sb.Append("Alt+");
+            if ((Mods & SHIFT) != 0) sb.Append("Shift+");
+            string k = Key.ToString();
+            if (k.Length == 2 && k[0] == 'D' && char.IsDigit(k[1])) k = k.Substring(1);
+            sb.Append(k);
+            return sb.ToString();
+        }
+    }
+
+    public class AppSettings
+    {
+        public HotKeyDef HkDriver = new HotKeyDef(HotKeyDef.CTRL | HotKeyDef.ALT, Keys.F10);
+        public HotKeyDef HkPower = new HotKeyDef(HotKeyDef.CTRL | HotKeyDef.ALT, Keys.F11);
+        public HotKeyDef HkFull = new HotKeyDef(HotKeyDef.CTRL | HotKeyDef.ALT, Keys.F12);
+
+        public bool RestartNvidiaApp = true;   // перезапускать NVIDIA App / GeForce Experience, если запущены
+        public bool DeepRestart = false;       // дополнительно перезапускать службу NVIDIA Display Container
+        public int PlanKind = 1;               // 0 = Высокая производительность, 1 = Максимальная (по умолчанию)
+        public bool DisableTimers = true;      // отключить сон / гибернацию / выключение экрана и диска
+        public bool DisableAspm = true;        // отключить энергосбережение PCI Express
+        public bool KeepAwake = true;          // не давать системе засыпать, пока программа работает
+        public bool EnforcePlan = true;        // возвращать выбранный план, если драйвер/Windows переключили на «Сбалансированный»
+        public bool ApplyOnStart = true;       // применить режим питания при запуске программы
+        public bool Sound = true;
+        public bool Notify = true;
+        public bool ShowGpu = true;           // показывать мощность/температуру/загрузку GPU
+        public string Language = "en";
+        public string UltimateGuid = "";      // служебное: GUID копии плана «Максимальная производительность»        // "en" (по умолчанию) или "ru"
+
+        const string KeyPath = @"SOFTWARE\GPU Rescue";
+
+        static RegistryKey Base() { return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64); }
+
+        public static AppSettings Load()
+        {
+            AppSettings s = new AppSettings();
+            bool migrate = false;
+            try
+            {
+                using (RegistryKey b = Base())
+                using (RegistryKey k = b.OpenSubKey(KeyPath))
+                {
+                    if (k == null) return s;
+                    s.HkDriver = Hk(k, "Driver", s.HkDriver);
+                    s.HkPower = Hk(k, "Power", s.HkPower);
+                    s.HkFull = Hk(k, "Full", s.HkFull);
+                    s.RestartNvidiaApp = B(k, "RestartNvidiaApp", s.RestartNvidiaApp);
+                    s.DeepRestart = B(k, "DeepRestart", s.DeepRestart);
+                    s.PlanKind = Convert.ToInt32(k.GetValue("PlanKind", s.PlanKind));
+                    if (Convert.ToInt32(k.GetValue("SchemaVersion", 1)) < 2) { s.PlanKind = 1; migrate = true; }   // v1.3.1: по умолчанию - максимальная производительность
+                    s.DisableTimers = B(k, "DisableTimers", s.DisableTimers);
+                    s.DisableAspm = B(k, "DisableAspm", s.DisableAspm);
+                    s.KeepAwake = B(k, "KeepAwake", s.KeepAwake);
+                    s.EnforcePlan = B(k, "EnforcePlan", s.EnforcePlan);
+                    s.ApplyOnStart = B(k, "ApplyOnStart", s.ApplyOnStart);
+                    s.Sound = B(k, "Sound", s.Sound);
+                    s.Notify = B(k, "Notify", s.Notify); s.ShowGpu = B(k, "ShowGpu", s.ShowGpu);
+                    s.UltimateGuid = (k.GetValue("UltimateGuid") as string) ?? "";
+                    string lg = k.GetValue("Language") as string; if (lg == "ru" || lg == "en") s.Language = lg;
+                }
+            }
+            catch (Exception ex) { Log.Write("Settings load: " + ex.Message); }
+            if (migrate) s.Save();
+            return s;
+        }
+
+        public void Save()
+        {
+            try
+            {
+                using (RegistryKey b = Base())
+                using (RegistryKey k = b.CreateSubKey(KeyPath))
+                {
+                    SetHk(k, "Driver", HkDriver); SetHk(k, "Power", HkPower); SetHk(k, "Full", HkFull);
+                    SetB(k, "RestartNvidiaApp", RestartNvidiaApp); SetB(k, "DeepRestart", DeepRestart);
+                    k.SetValue("PlanKind", PlanKind, RegistryValueKind.DWord); k.SetValue("SchemaVersion", 2, RegistryValueKind.DWord);
+                    SetB(k, "DisableTimers", DisableTimers); SetB(k, "DisableAspm", DisableAspm);
+                    SetB(k, "KeepAwake", KeepAwake); SetB(k, "EnforcePlan", EnforcePlan);
+                    SetB(k, "ApplyOnStart", ApplyOnStart); SetB(k, "Sound", Sound); SetB(k, "Notify", Notify); SetB(k, "ShowGpu", ShowGpu);
+                    k.SetValue("Language", Language, RegistryValueKind.String);
+                }
+            }
+            catch (Exception ex) { Log.Write("Settings save: " + ex.Message); }
+        }
+
+        public static void SaveUltimate(string guid)
+        {
+            try { using (RegistryKey b = Base()) using (RegistryKey k = b.CreateSubKey(KeyPath)) k.SetValue("UltimateGuid", guid, RegistryValueKind.String); }
+            catch (Exception ex) { Log.Write("SaveUltimate: " + ex.Message); }
+        }
+
+        public AppSettings Clone() { return (AppSettings)MemberwiseClone(); }
+
+        static bool B(RegistryKey k, string n, bool d) { return Convert.ToInt32(k.GetValue(n, d ? 1 : 0)) != 0; }
+        static void SetB(RegistryKey k, string n, bool v) { k.SetValue(n, v ? 1 : 0, RegistryValueKind.DWord); }
+        static HotKeyDef Hk(RegistryKey k, string n, HotKeyDef d)
+        {
+            object m = k.GetValue("Hk" + n + "Mods"), c = k.GetValue("Hk" + n + "Key");
+            if (m == null || c == null) return d;
+            HotKeyDef h = new HotKeyDef(Convert.ToUInt32(m), (Keys)Convert.ToInt32(c));
+            return h.IsValid ? h : d;
+        }
+        static void SetHk(RegistryKey k, string n, HotKeyDef h)
+        {
+            k.SetValue("Hk" + n + "Mods", (int)h.Mods, RegistryValueKind.DWord);
+            k.SetValue("Hk" + n + "Key", (int)h.Key, RegistryValueKind.DWord);
+        }
+    }
+}
