@@ -1,125 +1,125 @@
-# GPU_Rescue
-Tray utility for Windows 10/11 that recovers NVIDIA GPUs from black screens / "monitor power saving" states: restarts the graphics driver via hotkey (no Win key needed) and forces a high-performance, no-sleep power plan.
-
 # GPU Rescue
 
-**A tiny Windows tray utility that brings your NVIDIA GPU back to life when the screen goes black, without touching the Win key.**
+🇬🇧 [English](#english) · 🇷🇺 [Русский](#русский)
 
-Some recent NVIDIA drivers (reported widely on the NVIDIA forums, e.g. with RTX 40-series cards) can leave the monitor in a "power saving / no signal" state while the PC keeps running, or silently switch Windows from a high-performance plan back to *Balanced*. The usual advice is to press `Win + Ctrl + Shift + B` to reset the graphics driver, but that is impossible if your Win key is disabled or blocked. **GPU Rescue gives you your own hotkeys that do the same thing and more.**
+---
 
-## Features
+## English
 
-- **Restart the graphics driver by hotkey** via the SetupAPI (same mechanism as `pnputil /restart-device`). It needs no Win key and works with both Game Ready and Studio drivers.
-  - Falls back to disable/enable of the device, then to an emulated `Win+Ctrl+Shift+B`.
-  - NVIDIA adapters are targeted first (`VEN_10DE`); if none are found, other PCI display adapters are used.
-- **Restart NVIDIA App / GeForce Experience** (and optionally the *NVIDIA Display Container* service) if they are running, and relaunch them afterwards.
-- **Force a high-performance power plan** (*Ultimate Performance* by default, or *High performance*), and optionally:
-  - disable sleep, hibernation, display and disk turn-off,
-  - disable PCI Express link-state power saving (ASPM), a common cause of black screens,
-  - keep the PC and display awake while the app is running.
-- **Plan watchdog**: if the driver or Windows switches the plan back to *Balanced*, GPU Rescue switches it back.
-- **"Fix everything" hotkey**: power mode + driver restart in one press, designed to be used blind while the screen is black.
-- **Sound and tray notifications** confirm that the action ran even when you can't see anything.
-- **Live GPU stats** (power, temperature, utilization, clock) in the tray tooltip via NVML. Polling runs on a separate thread, so a hung driver never blocks the UI or hotkeys.
-- **Win key diagnostics**: detects common reasons why the Win key is dead at the OS level (`Scancode Map`, `NoWinKeys`, `DisabledHotkeys`) and can remove them.
-- **Starts with Windows as administrator without a UAC prompt** (Task Scheduler), with a clean installer and a full uninstaller.
-- **English / Russian UI.**
+**GPU Rescue** is a small Windows tray tool with global hotkeys for when the graphics card misbehaves:
 
-## Default hotkeys
-
-| Action | Hotkey |
+| Hotkey (default) | Action |
 |---|---|
-| Restart graphics driver | `Ctrl + Alt + F10` |
-| Power mode (performance, no sleep) | `Ctrl + Alt + F11` |
-| Fix everything | `Ctrl + Alt + F12` |
+| `Ctrl+Alt+F10` | Restart the graphics driver (no reboot) |
+| `Ctrl+Alt+F11` | Force a high-performance power plan, no sleep |
+| `Ctrl+Alt+F12` | Both of the above |
+| `Ctrl+Alt+F9` | **Roll back to the stable driver** (new in 1.1) |
 
-All hotkeys can be changed in **Settings** (a combination must include Ctrl, Alt or Shift). If a combination is already taken by another program, GPU Rescue tells you.
+All hotkeys can be changed in *Settings*. The UI is English / Russian.
 
-## Requirements
+### Rollback to the stable driver (1.1)
 
-- Windows 10 or Windows 11 (x64)
-- .NET Framework 4.x (included in Windows 10/11)
-- Administrator rights (needed to restart the driver and change power settings)
-- NVIDIA GPU for GPU stats and NVIDIA App handling (driver restart also works with other PCI display adapters)
+You installed a bad (usually the newest) driver and the picture is broken? Press the rollback hotkey **twice within 6 seconds** and GPU Rescue will:
 
-## Installation
+1. check that your stable driver source exists (nothing is removed before this check passes);
+2. write a "rollback pending" flag to the registry;
+3. block Windows from installing graphics drivers by itself (Windows Update / device search policies), so it cannot put the latest driver back;
+4. remove the current NVIDIA / AMD / Intel display driver from Windows **and** from the DriverStore (`pnputil /delete-driver /uninstall /force`) and clean NVIDIA leftovers;
+5. install your stable driver and verify that a vendor driver is present again.
 
-1. Download `GPU_Rescue_Setup.exe` from the [Releases](../../releases) page.
-2. Run it and follow the wizard. Choose English or Russian.
-3. GPU Rescue starts in the system tray. On Windows 11 the icon may be hidden behind the **^** arrow; drag it onto the taskbar to keep it visible.
+**Pointing to the stable driver.** In *Settings → Stable driver rollback* choose:
+- a specific **`.inf`** file – only that driver is installed, other drivers in the same folder are ignored (good for a shared folder with many drivers);
+- an **`.exe`** installer – started silently with the arguments you set (NVIDIA: `-s -noreboot -noeula -clean`);
+- an unpacked driver **folder** – every `.inf` inside is installed.
 
-Silent uninstall: `"%ProgramFiles%\GPU Rescue\Uninstall.exe" /S`.
+**Operation memory.** If the PC restarts in the middle, or the installation fails, the flag stays in the registry. A Scheduled Task running as **SYSTEM at Windows startup** (before sign-in) removes whatever Windows managed to install and installs your stable driver. After 5 failed attempts the pending operation is cancelled (see the log). Optional **DDU-style mode**: remove → reboot → install at startup.
 
-**Uninstall:** *Settings → Apps → GPU Rescue*, or the Start menu shortcut. It removes the program, the autostart task, registry settings and the log.
+### ✅ When it helps / ❌ when it does not
 
-> The installer and executable are not code-signed, so Windows SmartScreen may show a warning. You can inspect and build everything from source.
-
-## Usage
-
-- Right-click the tray icon for the menu: *Fix everything*, *Restart graphics driver*, *Power mode*, *Settings…*, *Open log*, *Exit*. Double-click the icon to open Settings.
-- When the screen goes black or the monitor shows "power saving", press **Ctrl+Alt+F12**. You'll hear a confirmation sound; give the driver a few seconds to reinitialize.
-- Settings are stored in `HKLM\SOFTWARE\GPU Rescue`. The log is in `C:\ProgramData\GPU Rescue\log.txt`.
-
-## When the screen stays black
-
-GPU Rescue is a *recovery* tool: it works only while Windows is running and the driver can still be reset. Try, in this order:
-
-1. Press **Ctrl+Alt+F12** (*Fix everything*) and wait 5-10 seconds.
-2. If nothing happens, press **Ctrl+Alt+F10** (*Restart graphics driver*) alone.
-3. If the monitor never comes back, you need to see *something* before you can change drivers. The driver cannot be uninstalled or rolled back while the display is dark, so use one of these:
-
-| Method | How |
+| Situation | Works? |
 |---|---|
-| **Safe Mode** (no NVIDIA driver loaded, so the display works) | Interrupt Windows boot with the power button 3 times in a row to open the recovery environment, then *Troubleshoot → Advanced options → Startup Settings → Safe Mode*. |
-| **Remote access** | Connect from another PC or phone (RDP, AnyDesk, Parsec, etc.). The remote session has its own virtual display, so you can run the uninstaller/installer even if the physical monitor is black. |
-| **Second GPU** | Any spare graphics card in another slot gives you a picture while you work. |
+| **Black screen**, Windows is running (you hear sounds, the PC responds), hotkeys reachable | ✅ Yes – the hotkey works blind; a short beep = start, two tones = done, low tone = error |
+| Artifacts, freezes of the picture, driver crashes / "display driver stopped responding" | ✅ Yes |
+| Windows boots, but the newest driver is unwanted | ✅ Yes (also the startup task) |
+| **Blue screen (BSOD) / boot loop** – Windows does not reach the desktop | ❌ **No.** The program runs inside Windows. Use Safe Mode or Windows Recovery Environment (and a real DDU there) |
+| BSOD that happens only some time after the desktop appears | ⚠️ Only if you manage to press the hotkey before it |
 
-### Rolling back to a good driver
+### Limits (please read)
+- This is **"DDU-lite"**: it works in normal Windows mode, without Safe Mode and without registry cleaning. It is **not** a replacement for [Display Driver Uninstaller](https://www.wagnardsoft.com/).
+- The screen goes dark / flickers for about a minute during the rollback.
+- Blocking Windows driver auto-install uses Windows policies; it is usually reliable but not guaranteed against third-party updaters.
+- If the stable package itself is broken you end up on "Microsoft Basic Display Adapter" – keep a working driver on disk.
+- Requires Windows 10 1607+ / Windows 11, administrator rights. The installer is **not code-signed** (SmartScreen may warn).
+- Test first: **Settings → Check (no changes)** shows what would be removed and validates the path.
+- Use at your own risk. No warranty.
 
-1. Boot into Safe Mode (or connect remotely).
-2. Uninstall the faulty driver, e.g. with [Display Driver Uninstaller (DDU)](https://www.guru3d.com/files-details/display-driver-uninstaller-download.html).
-3. Install the last driver version that worked for you.
-4. Stop it from updating again:
-   - disable automatic driver updates in the NVIDIA App;
-   - block drivers in Windows Update: *Group Policy (Pro/Enterprise):* `gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → Windows Update → Manage updates offered from Windows Update → Do not include drivers with Windows Updates`. *Windows Home:* create the DWORD `ExcludeWUDriversInQualityUpdate = 1` under `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate`.
+### Install
+Download `release/GPU_Rescue_Setup_1.1.8.exe`, run it, open the tray icon → *Settings* → set the stable driver path → *Save*.
 
-## Build from source
-
-Requirements: .NET Framework C# compiler (`csc.exe`, included with Windows), [NSIS](https://nsis.sourceforge.io/) 3.x, Python 3 with Pillow (for the icon).
-
-```text
-python make_icon.py                 # generates build/app.ico
-csc /target:winexe /platform:anycpu /win32icon:build\app.ico /win32manifest:src\app.manifest ^
-    /out:build\GpuRescue.exe /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
-    /r:System.ServiceProcess.dll src\*.cs
-makensis setup.nsi                  # produces build/GPU_Rescue_Setup.exe
+### Build
 ```
+build.bat        # Windows: .NET Framework csc + Python/Pillow + NSIS
+./build.sh       # Linux/macOS: mono-mcs + nsis + python3-pil
+```
+Source is in `src/` (C#, WinForms), installer script `setup.nsi`, icon generator `make_icon.py`.
 
-Command-line switches of `GpuRescue.exe`: `--autostart`, `--enable-autostart`, `--disable-autostart`.
+---
 
-## How it works
+## Русский
 
-| Component | Purpose |
+**GPU Rescue** – небольшая программа для трея Windows с глобальными горячими клавишами на случай, когда видеокарта ведёт себя плохо:
+
+| Клавиши (по умолчанию) | Действие |
 |---|---|
-| `GpuDriver.cs` | Restarts display adapters via SetupAPI (`DIF_PROPERTYCHANGE`) with fallbacks |
-| `PowerManager.cs` | Selects or creates the power plan, tunes timers/ASPM, and watches for plan changes |
-| `NvidiaApp.cs` | Closes and relaunches NVIDIA App / GeForce Experience and helpers |
-| `GpuMonitor.cs` | GPU telemetry through `nvml.dll` |
-| `Diagnostics.cs` | Win key block detection |
-| `AutoStart.cs` | Elevated logon task, no UAC prompt |
-| `TrayApp.cs`, `SettingsForm.cs` | Tray icon, hotkeys, settings UI |
+| `Ctrl+Alt+F10` | Перезапуск драйвера видеокарты (без перезагрузки) |
+| `Ctrl+Alt+F11` | Принудительно высокая производительность, без сна |
+| `Ctrl+Alt+F12` | Оба действия сразу |
+| `Ctrl+Alt+F9` | **Откат на стабильный драйвер** (новое в 1.1) |
 
-## Limitations & notes
+Клавиши меняются в *Настройках*. Интерфейс на русском и английском.
 
-- Restarting the driver briefly interrupts GPU output. Full-screen games or GPU compute jobs may crash or reset.
-- GPU Rescue does not modify, replace or roll back your NVIDIA driver (see *When the screen stays black*).
-- If the black screen is caused by hardware (cable, port, PSU, motherboard/PCIe), software can't fix it. GPU Rescue only helps with driver/power-state problems.
-- Disabling hibernation also disables Windows *Fast Startup*.
+### Откат на стабильный драйвер (1.1)
 
-## Contributing
+Поставили плохой (обычно самый свежий) драйвер, и картинка сломалась? Нажмите клавишу отката **дважды в течение 6 секунд**, и GPU Rescue:
 
-Issues and pull requests are welcome. When reporting a bug, please attach `log.txt` and describe your GPU, driver version, monitor connection (DP/HDMI) and Windows version.
+1. проверит, что источник стабильного драйвера существует (пока проверка не пройдена, ничего не удаляется);
+2. запишет в реестр флаг «откат не завершён»;
+3. запретит Windows самой ставить драйверы видеокарты (политики Центра обновления и поиска драйверов), чтобы она не вернула «самый свежий»;
+4. удалит текущий драйвер NVIDIA / AMD / Intel из Windows **и** из хранилища драйверов (`pnputil /delete-driver /uninstall /force`), уберёт остатки NVIDIA;
+5. установит ваш стабильный драйвер и проверит, что драйвер производителя снова на месте.
 
-## License
+**Как указать стабильный драйвер.** *Настройки → Откат на стабильный драйвер*:
+- конкретный файл **`.inf`** – ставится только он, остальные драйверы в той же папке игнорируются (удобно для общей папки с кучей драйверов);
+- установщик **`.exe`** – запускается тихо с вашими параметрами (NVIDIA: `-s -noreboot -noeula -clean`);
+- **папка** с распакованным драйвером – ставятся все `.inf` внутри.
 
-Add your license here (e.g. MIT).
+**Память операции.** Если ПК перезагрузится посередине или установка сорвётся, флаг остаётся в реестре. Задача планировщика от имени **SYSTEM при старте Windows** (до входа в систему) удалит всё, что Windows успела поставить сама, и установит ваш стабильный драйвер. После 5 неудачных попыток операция отменяется (см. журнал). Есть **режим как в DDU**: удалить → перезагрузка → установка при старте.
+
+### ✅ Когда помогает / ❌ когда нет
+
+| Ситуация | Работает? |
+|---|---|
+| **Чёрный экран**, но Windows работает (слышны звуки, ПК реагирует) | ✅ Да – хоткей работает вслепую; короткий писк = старт, два тона = готово, низкий тон = ошибка |
+| Артефакты, зависание картинки, сбои драйвера / «драйвер дисплея перестал отвечать» | ✅ Да |
+| Windows загружается, но свежий драйвер не нужен | ✅ Да (в том числе задача при старте) |
+| **Синий экран (BSOD) / бесконечная перезагрузка** – Windows не доходит до рабочего стола | ❌ **Нет.** Программа работает внутри Windows. Нужны Safe Mode или среда восстановления (и настоящий DDU там) |
+| Синий экран, который случается через какое-то время после появления рабочего стола | ⚠️ Только если успеете нажать хоткей раньше |
+
+### Ограничения (прочитайте)
+- Это **«DDU-lite»**: работает в обычном режиме Windows, без Safe Mode и без чистки реестра. Это **не замена** [Display Driver Uninstaller](https://www.wagnardsoft.com/).
+- Во время отката экран гаснет или мигает примерно на минуту.
+- Запрет автоустановки драйверов сделан политиками Windows; обычно он надёжен, но от сторонних апдейтеров не гарантирует.
+- Если сам пакет стабильного драйвера повреждён, останется «Базовый видеоадаптер (Майкрософт)» – держите рабочий драйвер на диске.
+- Нужна Windows 10 1607+ / Windows 11 и права администратора. Установщик **не подписан** (SmartScreen может предупредить).
+- Сначала проверьте: **Настройки → Проверить (без изменений)** покажет, что будет удалено, и проверит путь.
+- Используйте на свой риск, без гарантий.
+
+### Установка
+Скачайте `release/GPU_Rescue_Setup_1.1.8.exe`, запустите, откройте значок в трее → *Настройки* → укажите путь к стабильному драйверу → *Сохранить*.
+
+### Сборка
+```
+build.bat        # Windows: .NET Framework csc + Python/Pillow + NSIS
+./build.sh       # Linux/macOS: mono-mcs + nsis + python3-pil
+```
+Исходники в `src/` (C#, WinForms), скрипт установщика `setup.nsi`, генератор иконки `make_icon.py`.

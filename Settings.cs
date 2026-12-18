@@ -30,6 +30,22 @@ namespace GpuRescue
         public HotKeyDef HkDriver = new HotKeyDef(HotKeyDef.CTRL | HotKeyDef.ALT, Keys.F10);
         public HotKeyDef HkPower = new HotKeyDef(HotKeyDef.CTRL | HotKeyDef.ALT, Keys.F11);
         public HotKeyDef HkFull = new HotKeyDef(HotKeyDef.CTRL | HotKeyDef.ALT, Keys.F12);
+        public HotKeyDef HkRollback = new HotKeyDef(HotKeyDef.CTRL | HotKeyDef.ALT, Keys.F9);
+
+        // v1.1: откат на стабильный драйвер
+        public string StablePath = "";                       // папка с .inf или установщик .exe стабильного драйвера
+        public string InstallArgs = "-s -noreboot -noeula -clean";   // тихая установка для .exe (NVIDIA)
+        public bool BlockWu = true;            // запретить Windows ставить драйверы видеокарты самой
+        public bool ConfirmDouble = true;      // откат - только двойным нажатием хоткея
+        public bool CleanLeftovers = true;     // удалить остатки NVIDIA (кэши, Installer2)
+        public bool RebootAfter = false;       // перезагрузить ПК после отката
+        public bool RebootBeforeInstall = false; // удалить драйвер, перезагрузить ПК и поставить стабильный при старте (как DDU)
+        public bool WatchDriver = true;        // уведомить, если версия драйвера изменилась
+        public string KnownGood = "";
+        public int DriverKind = 0;             // 0 = не указан, 1 = Game Ready, 2 = Studio (Windows этого не хранит, NVIDIA публичного способа не даёт)
+        public string DriverKindVer = "";      // версия драйвера (как в Windows), к которой относится DriverKind
+        public int KnownGoodKind = 0;          // тип стабильного драйвера          // версия драйвера, помеченная как стабильная
+
 
         public bool RestartNvidiaApp = true;   // перезапускать NVIDIA App / GeForce Experience, если запущены
         public bool DeepRestart = false;       // дополнительно перезапускать службу NVIDIA Display Container
@@ -62,6 +78,13 @@ namespace GpuRescue
                     s.HkDriver = Hk(k, "Driver", s.HkDriver);
                     s.HkPower = Hk(k, "Power", s.HkPower);
                     s.HkFull = Hk(k, "Full", s.HkFull);
+                    s.HkRollback = Hk(k, "Rollback", s.HkRollback);
+                    s.StablePath = (k.GetValue("StablePath") as string) ?? "";
+                    string ia = k.GetValue("InstallArgs") as string; if (ia != null) s.InstallArgs = ia;
+                    s.BlockWu = B(k, "BlockWu", s.BlockWu); s.ConfirmDouble = B(k, "ConfirmDouble", s.ConfirmDouble);
+                    s.CleanLeftovers = B(k, "CleanLeftovers", s.CleanLeftovers); s.RebootAfter = B(k, "RebootAfter", s.RebootAfter);
+                    s.WatchDriver = B(k, "WatchDriver", s.WatchDriver); s.RebootBeforeInstall = B(k, "RebootBeforeInstall", s.RebootBeforeInstall); s.KnownGood = (k.GetValue("KnownGood") as string) ?? "";
+                    s.DriverKind = Convert.ToInt32(k.GetValue("DriverKind", 0)); s.DriverKindVer = (k.GetValue("DriverKindVer") as string) ?? ""; s.KnownGoodKind = Convert.ToInt32(k.GetValue("KnownGoodKind", 0));
                     s.RestartNvidiaApp = B(k, "RestartNvidiaApp", s.RestartNvidiaApp);
                     s.DeepRestart = B(k, "DeepRestart", s.DeepRestart);
                     s.PlanKind = Convert.ToInt32(k.GetValue("PlanKind", s.PlanKind));
@@ -89,7 +112,11 @@ namespace GpuRescue
                 using (RegistryKey b = Base())
                 using (RegistryKey k = b.CreateSubKey(KeyPath))
                 {
-                    SetHk(k, "Driver", HkDriver); SetHk(k, "Power", HkPower); SetHk(k, "Full", HkFull);
+                    SetHk(k, "Driver", HkDriver); SetHk(k, "Power", HkPower); SetHk(k, "Full", HkFull); SetHk(k, "Rollback", HkRollback);
+                    k.SetValue("StablePath", StablePath ?? "", RegistryValueKind.String); k.SetValue("InstallArgs", InstallArgs ?? "", RegistryValueKind.String);
+                    SetB(k, "BlockWu", BlockWu); SetB(k, "ConfirmDouble", ConfirmDouble); SetB(k, "CleanLeftovers", CleanLeftovers);
+                    SetB(k, "RebootAfter", RebootAfter); SetB(k, "WatchDriver", WatchDriver); SetB(k, "RebootBeforeInstall", RebootBeforeInstall); k.SetValue("KnownGood", KnownGood ?? "", RegistryValueKind.String);
+                    k.SetValue("DriverKind", DriverKind, RegistryValueKind.DWord); k.SetValue("DriverKindVer", DriverKindVer ?? "", RegistryValueKind.String); k.SetValue("KnownGoodKind", KnownGoodKind, RegistryValueKind.DWord);
                     SetB(k, "RestartNvidiaApp", RestartNvidiaApp); SetB(k, "DeepRestart", DeepRestart);
                     k.SetValue("PlanKind", PlanKind, RegistryValueKind.DWord); k.SetValue("SchemaVersion", 2, RegistryValueKind.DWord);
                     SetB(k, "DisableTimers", DisableTimers); SetB(k, "DisableAspm", DisableAspm);
@@ -105,6 +132,28 @@ namespace GpuRescue
         {
             try { using (RegistryKey b = Base()) using (RegistryKey k = b.CreateSubKey(KeyPath)) k.SetValue("UltimateGuid", guid, RegistryValueKind.String); }
             catch (Exception ex) { Log.Write("SaveUltimate: " + ex.Message); }
+        }
+
+        public static void SaveLanguage(string lang)
+        {
+            try { using (RegistryKey b = Base()) using (RegistryKey k = b.CreateSubKey(KeyPath)) k.SetValue("Language", lang, RegistryValueKind.String); }
+            catch (Exception ex) { Log.Write("SaveLanguage: " + ex.Message); }
+        }
+
+        public static void SaveKnownGood(string v)
+        {
+            try { using (RegistryKey b = Base()) using (RegistryKey k = b.CreateSubKey(KeyPath)) k.SetValue("KnownGood", v ?? "", RegistryValueKind.String); }
+            catch (Exception ex) { Log.Write("SaveKnownGood: " + ex.Message); }
+        }
+
+        public static void SaveKinds(int kind, string ver, int goodKind)
+        {
+            try
+            {
+                using (RegistryKey b = Base()) using (RegistryKey k = b.CreateSubKey(KeyPath))
+                { k.SetValue("DriverKind", kind, RegistryValueKind.DWord); k.SetValue("DriverKindVer", ver ?? "", RegistryValueKind.String); k.SetValue("KnownGoodKind", goodKind, RegistryValueKind.DWord); }
+            }
+            catch (Exception ex) { Log.Write("SaveKinds: " + ex.Message); }
         }
 
         public AppSettings Clone() { return (AppSettings)MemberwiseClone(); }

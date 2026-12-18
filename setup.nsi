@@ -1,6 +1,6 @@
 Unicode true
 !define APP "GPU Rescue"
-!define VER "1.3.2"
+!define VER "1.1.8"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 
 !include "MUI2.nsh"
@@ -12,7 +12,7 @@ RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "${APP} ${VER}"
 
-VIProductVersion "1.3.2.0"
+VIProductVersion "1.1.8.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} Setup"
 VIAddVersionKey "FileVersion" "${VER}"
@@ -56,8 +56,20 @@ FunctionEnd
 Section "Install"
   SetRegView 64
   SetShellVarContext all
-  nsExec::Exec 'taskkill /F /IM GpuRescue.exe'
-  Sleep 600
+  ; close the running copy (and the autostart task) and make sure the old file is really gone before copying
+  nsExec::Exec 'schtasks /End /TN "GPU Rescue"'
+  nsExec::Exec 'taskkill /F /T /IM GpuRescue.exe'
+  Sleep 1500
+  Delete "$INSTDIR\GpuRescue.exe"
+  ${If} ${FileExists} "$INSTDIR\GpuRescue.exe"
+    nsExec::Exec 'taskkill /F /T /IM GpuRescue.exe'
+    Sleep 3000
+    Delete "$INSTDIR\GpuRescue.exe"
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\GpuRescue.exe"
+    MessageBox MB_OK|MB_ICONSTOP "Cannot replace GpuRescue.exe (the old version is still running). Exit GPU Rescue from the tray menu and run setup again."
+    Abort
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File "build/GpuRescue.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -95,6 +107,8 @@ Section "Uninstall"
   SetRegView 64
   SetShellVarContext all
   nsExec::Exec '"$INSTDIR\GpuRescue.exe" --disable-autostart'
+  nsExec::Exec '"$INSTDIR\GpuRescue.exe" --restore-wu'
+  nsExec::Exec '"$INSTDIR\GpuRescue.exe" --disable-resume'
   nsExec::Exec 'taskkill /F /IM GpuRescue.exe'
   Sleep 600
   Delete "$INSTDIR\GpuRescue.exe"

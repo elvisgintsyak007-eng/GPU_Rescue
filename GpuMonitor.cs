@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Text;
 using System.Threading;
 
@@ -25,6 +27,8 @@ namespace GpuRescue
     {
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibraryEx(string file, IntPtr hFile, uint flags);
         [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
+        [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr h);
+        static readonly object sampleLock = new object();
         [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)] static extern IntPtr GetProcAddress(IntPtr h, string name);
 
         [StructLayout(LayoutKind.Sequential)] struct NvmlUtil { public uint gpu, memory; }
@@ -54,12 +58,41 @@ namespace GpuRescue
         }
         public static void Stop() { stop = true; }
 
+        /// <summary>Перед перезапуском/откатом драйвера: дожидается текущего опроса, закрывает NVML и выгружает nvml.dll
+        /// (старые хэндлы после перезагрузки драйвера недействительны и могли ронять процесс).</summary>
+        public static void Suspend()
+        {
+            Paused = true;
+            lock (sampleLock) { Unload(); }
+            latest = new GpuStats { Pending = true };
+        }
+
+        /// <summary>После перезапуска драйвера: опрос возобновится заново, с чистой загрузкой NVML через delayMs.</summary>
+        public static void Resume(int delayMs)
+        {
+            lock (sampleLock) { nextTry = DateTime.Now.AddMilliseconds(delayMs); }
+            Paused = false;
+        }
+
+        static void Unload()
+        {
+            try { if (fShutdown != null && inited) fShutdown(); } catch { }
+            inited = false; dev = IntPtr.Zero;
+            if (lib != IntPtr.Zero)
+            {
+                try { FreeLibrary(lib); } catch { }
+                lib = IntPtr.Zero; libTried = false;
+                fInit = null; fShutdown = null; fHandle = null; fPower = null; fLimit = null; fTemp = null; fClock = null; fUtil = null; fName = null;
+            }
+        }
+
+        [HandleProcessCorruptedStateExceptions, SecurityCritical]
         static void Loop()
         {
             while (!stop)
             {
-                try { if (Enabled && !Paused) latest = Sample(); }
-                catch (Exception ex) { Log.Write("GpuMonitor: " + ex.Message); }
+                try { lock (sampleLock) { if (Enabled && !Paused) latest = Sample(); } }
+                catch (Exception ex) { Log.Write("GpuMonitor: " + ex.Message); try { lock (sampleLock) { Unload(); nextTry = DateTime.Now.AddSeconds(5); } } catch { } }
                 Thread.Sleep(2000);
             }
         }
@@ -184,6 +217,7 @@ namespace GpuRescue
             inited = false; nextTry = DateTime.Now.AddSeconds(3);
         }
 
+        [HandleProcessCorruptedStateExceptions, SecurityCritical]
         static GpuStats Sample()
         {
             GpuStats s = new GpuStats();
