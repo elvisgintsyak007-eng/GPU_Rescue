@@ -45,6 +45,7 @@ namespace GpuRescue
             S = AppSettings.Load(); Loc.Lang = S.Language;
             try { if (S.UltimateGuid.Length > 0) PowerManager.Learned = new Guid(S.UltimateGuid); } catch { }
 
+            ProgramGuard.Report = delegate(string text, bool warn) { ui.Post(delegate { Balloon("GPU Rescue", text, warn ? ToolTipIcon.Warning : ToolTipIcon.Info); }, null); };
             tray.Icon = LoadIcon();
             tray.Text = "GPU Rescue";
             tray.ContextMenuStrip = BuildMenu();
@@ -202,6 +203,9 @@ namespace GpuRescue
             if (MessageBox.Show(Loc.T("rb.confirm"), "GPU Rescue", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes) DoRollback();
         }
 
+        /// <summary>Кнопка «Проверить на выбранной»: сохранить копию и закрыть одну программу.</summary>
+        public void DoGuardTest(GuardedProgram g, AppSettings st) { Run("act.guard", delegate(AppSettings sn) { ProgramGuard.CloseOne(g, st); }); }
+
         public void DoRollback() { Run("act.rollback", delegate(AppSettings s) { RollbackWork(s); }); }
 
         void RollbackWork(AppSettings s)
@@ -209,6 +213,7 @@ namespace GpuRescue
             GpuMonitor.Suspend();
             try
             {
+                ProgramGuard.CloseAll(s);   // программы с доступом к видеодрайверу: сохранить копию и закрыть
                 string ver = DriverRescue.Rollback(s);
                 if (ver.Length == 0) { ui.Post(delegate { Balloon("GPU Rescue", Loc.T("rb.deferred"), ToolTipIcon.Info); }, null); return; }
                 lastDriverVer = ver;
@@ -302,6 +307,7 @@ namespace GpuRescue
 
         static void DriverWorkCore(AppSettings s)
         {
+            ProgramGuard.CloseAll(s);   // программы с доступом к видеодрайверу: сохранить копию и закрыть
             List<string> apps = s.RestartNvidiaApp ? NvidiaApp.StopAll() : new List<string>();
             string detail; bool ok = GpuDriver.Restart(out detail);
             Log.Write("Driver restart: " + (ok ? "OK" : "FAILED") + " | " + detail.Replace("\r\n", " ; "));
@@ -311,7 +317,7 @@ namespace GpuRescue
             if (!ok) throw new Exception(Loc.F("err.driver", detail));
         }
 
-        static string LogName(string k) { return k == "act.driver" ? "Driver restart" : k == "act.power" ? "Power mode" : k == "act.rollback" ? "Driver rollback" : "Full fix"; }
+        static string LogName(string k) { return k == "act.driver" ? "Driver restart" : k == "act.power" ? "Power mode" : k == "act.rollback" ? "Driver rollback" : k == "act.guard" ? "Close programs" : "Full fix"; }
 
         delegate void Work(AppSettings s);
         void Run(string titleKey, Work work)
@@ -326,7 +332,7 @@ namespace GpuRescue
                     work(snap);
                     if (snap.Sound) Sound.Ok();
                     Log.Write(LogName(titleKey) + ": done");
-                    if (snap.Notify && titleKey != "act.rollback") ui.Post(delegate { Balloon("GPU Rescue", Loc.F("act.done", Loc.T(titleKey)), ToolTipIcon.Info); }, null);
+                    if (snap.Notify && titleKey != "act.rollback" && titleKey != "act.guard") ui.Post(delegate { Balloon("GPU Rescue", Loc.F("act.done", Loc.T(titleKey)), ToolTipIcon.Info); }, null);
                 }
                 catch (Exception ex)
                 {

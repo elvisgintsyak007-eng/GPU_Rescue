@@ -17,6 +17,15 @@
 
 All hotkeys can be changed in *Settings*. The UI is English / Russian.
 
+### Programs that freeze after a driver restart (1.1.9)
+
+Some programs (3ds Max, Blender, Photoshop...) lose the connection to the graphics driver when it is restarted and then hang for good. In *Settings → Programs* add their `.exe` files. Before every driver restart / full fix / rollback GPU Rescue will, for each running program from the list:
+
+1. send its "Save As" keys (default `Ctrl+Shift+S`, configurable per program) and save a copy of the open document with a prefix, in the same folder (`scene.max` → `_scene.max`);
+2. close the program by force.
+
+If the copy cannot be saved the program stays open and you get a warning (option: close it anyway). A not-responding program is closed without saving. Use *Test on selected* to try it on one program.
+
 ### Rollback to the stable driver (1.1)
 
 You installed a bad (usually the newest) driver and the picture is broken? Press the rollback hotkey **twice within 6 seconds** and GPU Rescue will:
@@ -54,7 +63,7 @@ You installed a bad (usually the newest) driver and the picture is broken? Press
 - Use at your own risk. No warranty.
 
 ### Install
-Download `release/GPU_Rescue_Setup_1.1.8.exe`, run it, open the tray icon → *Settings* → set the stable driver path → *Save*.
+Download `release/GPU_Rescue_Setup_1.1.9.exe`, run it, open the tray icon → *Settings* → set the stable driver path → *Save*.
 
 ### Build
 ```
@@ -77,6 +86,15 @@ Source is in `src/` (C#, WinForms), installer script `setup.nsi`, icon generator
 | `Ctrl+Alt+F9` | **Откат на стабильный драйвер** (новое в 1.1) |
 
 Клавиши меняются в *Настройках*. Интерфейс на русском и английском.
+
+### Программы, которые зависают после перезапуска драйвера (1.1.9)
+
+Некоторые программы (3ds Max, Blender, Photoshop...) теряют связь с видеодрайвером при его перезапуске и зависают насовсем. В *Настройки → Программы* добавьте их `.exe`. Перед каждым перезапуском драйвера, «Исправить всё сразу» или откатом GPU Rescue для каждой запущенной программы из списка:
+
+1. нажмёт её клавиши «Сохранить как» (по умолчанию `Ctrl+Shift+S`, настраиваются для каждой программы) и сохранит копию открытого документа с префиксом в ту же папку (`scene.max` → `_scene.max`);
+2. принудительно закроет программу.
+
+Если копию сохранить не удалось, программа остаётся открытой и показывается предупреждение (можно включить «закрывать всё равно»). Не отвечающая программа закрывается без сохранения. Кнопка «Проверить на выбранной» - проверка на одной программе.
 
 ### Откат на стабильный драйвер (1.1)
 
@@ -115,7 +133,7 @@ Source is in `src/` (C#, WinForms), installer script `setup.nsi`, icon generator
 - Используйте на свой риск, без гарантий.
 
 ### Установка
-Скачайте `release/GPU_Rescue_Setup_1.1.8.exe`, запустите, откройте значок в трее → *Настройки* → укажите путь к стабильному драйверу → *Сохранить*.
+Скачайте `release/GPU_Rescue_Setup_1.1.9.exe`, запустите, откройте значок в трее → *Настройки* → укажите путь к стабильному драйверу → *Сохранить*.
 
 ### Сборка
 ```

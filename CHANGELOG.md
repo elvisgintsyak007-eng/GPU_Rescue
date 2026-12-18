@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.9
+**EN**
+- New tab **Programs**: add the programs that freeze after the graphics driver is restarted (3ds Max, Blender, Photoshop...) with **+ Add .exe…** or **+ From running…**. Before a driver restart, "Fix everything" or a rollback, every running program from the list is closed by force.
+- If you are working in such a program, a copy of the open document is saved first: GPU Rescue presses the program's "Save As" keys (default Ctrl+Shift+S, configurable per program), types the name with a prefix (`_` by default: `scene.max` -> `_scene.max`) and confirms, so the copy lands in the same folder as the original. An existing copy with that name is replaced.
+- If the copy could not be saved, the program is left open and a warning is shown (option: close it anyway). A program that does not respond is closed without saving.
+- "Test on selected" button runs the same sequence for one program. Everything is written to the log.
+
+**RU**
+- Новая вкладка **Программы**: добавьте программы, которые зависают после перезапуска видеодрайвера (3ds Max, Blender, Photoshop...) кнопками **+ Добавить .exe…** или **+ Из запущенных…**. Перед перезапуском драйвера, «Исправить всё сразу» или откатом каждая запущенная программа из списка принудительно закрывается.
+- Если вы работаете в такой программе, сначала сохраняется копия открытого документа: GPU Rescue нажимает клавиши «Сохранить как» этой программы (по умолчанию Ctrl+Shift+S, настраивается для каждой), вписывает имя с префиксом (по умолчанию `_`: `scene.max` -> `_scene.max`) и подтверждает - копия оказывается в той же папке, что и оригинал. Прежняя копия с таким именем заменяется.
+- Если копию сохранить не удалось, программа остаётся открытой и показывается предупреждение (можно включить «закрывать всё равно»). Зависшая программа закрывается без сохранения.
+- Кнопка «Проверить на выбранной» выполняет всё то же для одной программы. Всё пишется в журнал.
+
 ## 1.1.8
 **EN**
 - Fix: the program could disappear from the tray after "Test: driver" / the driver restart hotkey. NVML (GPU monitoring) is now closed and unloaded before the driver is restarted or rolled back, and loaded again afterwards, so stale handles can no longer crash the process.

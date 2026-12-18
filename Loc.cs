@@ -129,6 +129,37 @@ namespace GpuRescue
             A("pf.pending", "An unfinished rollback is pending - it will be completed at the next start.", "Есть незавершённый откат - он будет доведён до конца при следующем старте.");
             A("pf.ready", "Ready: the rollback can be started.", "Готово: откат можно запускать.");
 
+            // v1.1.9: программы, которым нужна связь с видеодрайвером
+            A("tab.progs", "Programs", "Программы");
+            A("g.progs", "Programs that need the graphics driver", "Программы, которым нужен видеодрайвер");
+            A("hint.progs", "Add programs that freeze after the driver is restarted (3ds Max, Blender, Photoshop...). Before the driver is restarted or rolled back, each one that is running is saved as a copy and then force-closed, so nothing is lost and nothing stays frozen.", "Добавьте программы, которые зависают после перезапуска драйвера (3ds Max, Blender, Photoshop...). Перед перезапуском или откатом драйвера каждая запущенная программа из списка сохраняется копией и принудительно закрывается: ничего не теряется и ничего не остаётся зависшим.");
+            A("col.name", "Program", "Программа");
+            A("col.path", "File", "Файл");
+            A("b.padd", "+ Add .exe…", "+ Добавить .exe…");
+            A("b.prun", "+ From running…", "+ Из запущенных…");
+            A("b.prem", "Remove selected", "Убрать выбранную");
+            A("b.ptest", "Test on selected", "Проверить на выбранной");
+            A("prun.none", "(no programs with a window found)", "(нет программ с окном)");
+            A("c.guard", "Save and close these programs before restarting or rolling back the driver", "Сохранять и закрывать эти программы перед перезапуском и откатом драйвера");
+            A("g.sel", "Selected program", "Выбранная программа");
+            A("p.sel0", "Select a program in the list.", "Выберите программу в списке.");
+            A("c.pcopy", "Save a copy of the open document before closing", "Сохранять копию открытого документа перед закрытием");
+            A("l.pkeys", "\"Save As\" hotkey in this program:", "Клавиши «Сохранить как» в этой программе:");
+            A("b.pkeys", "Ctrl+Shift+S", "Ctrl+Shift+S");
+            A("hint.pcopy", "The copy is saved next to the original: the Save As window opens in the document's folder, and the name gets the prefix (scene.max -> _scene.max). An existing copy with that name is replaced. Ctrl+Shift+S is Save As in 3ds Max, Photoshop, Blender, Office and most programs; if yours differs, click the field and press its Save As keys.", "Копия сохраняется рядом с оригиналом: окно «Сохранить как» открывается в папке документа, к имени добавляется префикс (scene.max -> _scene.max). Прежняя копия с таким именем заменяется. Ctrl+Shift+S - «Сохранить как» в 3ds Max, Photoshop, Blender, Office и большинстве программ; если у вашей иначе - щёлкните в поле и нажмите её клавиши «Сохранить как».");
+            A("l.prefix", "Copy name prefix:", "Префикс имени копии:");
+            A("l.pwait", "Wait for the save (seconds):", "Ждать сохранения (секунд):");
+            A("c.pforce", "Close a program even if its copy could not be saved (otherwise it stays open and a warning is shown)", "Закрывать программу, даже если копию не удалось сохранить (иначе она остаётся открытой и показывается предупреждение)");
+            A("p.testask", "{0} will be saved as a copy (if it is running) and then CLOSED. Continue?", "{0} будет сохранена копией (если запущена) и затем ЗАКРЫТА. Продолжить?");
+            A("act.guard", "Closing programs", "Закрытие программ");
+            A("g.saved", "Copy saved: {0}", "Копия сохранена: {0}");
+            A("g.savedunk", "Copy saved: {0}", "Копия сохранена: {0}");
+            A("g.hung", "{0} is not responding - closed without saving.", "{0} не отвечает - закрыта без сохранения.");
+            A("g.fail", "Could not save a copy of {0}: {1}. It was left open.", "Не удалось сохранить копию {0}: {1}. Программа оставлена открытой.");
+            A("g.failkilled", "Could not save a copy of {0}: {1}. It was closed anyway.", "Не удалось сохранить копию {0}: {1}. Программа всё равно закрыта.");
+            A("g.closed", "{0}: closed.", "{0}: закрыта.");
+            A("g.notrun", "{0} is not running.", "{0} не запущена.");
+
             // Win key diagnostics
             A("d.title", "Win key", "Клавиша Win");
             A("d.scan", "• A 'Scancode Map' (registry key remapping) was found", "• Найден «Scancode Map» (переназначение клавиш в реестре)");

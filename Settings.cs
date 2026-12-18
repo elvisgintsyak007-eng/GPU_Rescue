@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -12,6 +13,24 @@ namespace GpuRescue
         public HotKeyDef(uint mods, Keys key) { Mods = mods; Key = key; }
         public bool IsValid { get { return Key != Keys.None && Mods != 0; } }
         public bool SameAs(HotKeyDef o) { return o != null && o.Mods == Mods && o.Key == Key; }
+        /// <summary>"Ctrl+Shift+S" -> HotKeyDef (модификаторы необязательны: F12 тоже допустим). null - не разобрать.</summary>
+        public static HotKeyDef Parse(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            uint m = 0; Keys key = Keys.None;
+            foreach (string raw in text.Split(new char[] { '+' }))
+            {
+                string p = raw.Trim(); if (p.Length == 0) continue;
+                string l = p.ToLowerInvariant();
+                if (l == "ctrl") m |= CTRL; else if (l == "alt") m |= ALT; else if (l == "shift") m |= SHIFT;
+                else
+                {
+                    if (p.Length == 1 && char.IsDigit(p[0])) p = "D" + p;
+                    try { key = (Keys)Enum.Parse(typeof(Keys), p, true); } catch { return null; }
+                }
+            }
+            return key == Keys.None ? null : new HotKeyDef(m, key);
+        }
         public override string ToString()
         {
             StringBuilder sb = new StringBuilder();
@@ -58,6 +77,12 @@ namespace GpuRescue
         public bool Sound = true;
         public bool Notify = true;
         public bool ShowGpu = true;           // показывать мощность/температуру/загрузку GPU
+        // v1.1.9: программы, которым нужна связь с видеодрайвером - перед перезапуском/откатом драйвера сохраняются копией и закрываются принудительно
+        public List<GuardedProgram> Programs = new List<GuardedProgram>();
+        public bool GuardEnabled = true;       // главный выключатель
+        public bool GuardForce = false;        // закрывать, даже если копию сохранить не удалось
+        public string CopyPrefix = "_";        // префикс имени копии
+        public int SaveWait = 45;              // сколько секунд ждать сохранения копии
         public string Language = "en";
         public string UltimateGuid = "";      // служебное: GUID копии плана «Максимальная производительность»        // "en" (по умолчанию) или "ru"
 
@@ -97,6 +122,11 @@ namespace GpuRescue
                     s.Sound = B(k, "Sound", s.Sound);
                     s.Notify = B(k, "Notify", s.Notify); s.ShowGpu = B(k, "ShowGpu", s.ShowGpu);
                     s.UltimateGuid = (k.GetValue("UltimateGuid") as string) ?? "";
+                    s.GuardEnabled = B(k, "GuardEnabled", s.GuardEnabled); s.GuardForce = B(k, "GuardForce", s.GuardForce);
+                    string cp = k.GetValue("CopyPrefix") as string; if (!string.IsNullOrEmpty(cp)) s.CopyPrefix = cp;
+                    s.SaveWait = Math.Max(5, Math.Min(600, Convert.ToInt32(k.GetValue("SaveWait", s.SaveWait))));
+                    string[] pl = k.GetValue("Programs") as string[];
+                    if (pl != null) foreach (string line in pl) { GuardedProgram gp = GuardedProgram.Parse(line); if (gp != null) s.Programs.Add(gp); }
                     string lg = k.GetValue("Language") as string; if (lg == "ru" || lg == "en") s.Language = lg;
                 }
             }
@@ -122,6 +152,10 @@ namespace GpuRescue
                     SetB(k, "DisableTimers", DisableTimers); SetB(k, "DisableAspm", DisableAspm);
                     SetB(k, "KeepAwake", KeepAwake); SetB(k, "EnforcePlan", EnforcePlan);
                     SetB(k, "ApplyOnStart", ApplyOnStart); SetB(k, "Sound", Sound); SetB(k, "Notify", Notify); SetB(k, "ShowGpu", ShowGpu);
+                    SetB(k, "GuardEnabled", GuardEnabled); SetB(k, "GuardForce", GuardForce);
+                    k.SetValue("CopyPrefix", CopyPrefix ?? "_", RegistryValueKind.String); k.SetValue("SaveWait", SaveWait, RegistryValueKind.DWord);
+                    List<string> pl = new List<string>(); foreach (GuardedProgram gp in Programs) pl.Add(gp.Serialize());
+                    k.SetValue("Programs", pl.ToArray(), RegistryValueKind.MultiString);
                     k.SetValue("Language", Language, RegistryValueKind.String);
                 }
             }
@@ -156,7 +190,12 @@ namespace GpuRescue
             catch (Exception ex) { Log.Write("SaveKinds: " + ex.Message); }
         }
 
-        public AppSettings Clone() { return (AppSettings)MemberwiseClone(); }
+        public AppSettings Clone()
+        {
+            AppSettings c = (AppSettings)MemberwiseClone();
+            c.Programs = new List<GuardedProgram>(); foreach (GuardedProgram g in Programs) c.Programs.Add(g.Clone());
+            return c;
+        }
 
         static bool B(RegistryKey k, string n, bool d) { return Convert.ToInt32(k.GetValue(n, d ? 1 : 0)) != 0; }
         static void SetB(RegistryKey k, string n, bool v) { k.SetValue(n, v ? 1 : 0, RegistryValueKind.DWord); }
