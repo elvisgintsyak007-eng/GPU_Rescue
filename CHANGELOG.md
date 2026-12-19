@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0
+**EN**
+- New tab **SSD**: used space and (NVMe) wear / total written per SSD, written in the last 24 h / 7 days, and a list of the programs that write the most since they started (per-day rate). NVIDIA programs above the limit (default 10 GB/day) turn red and raise a warning - this catches the NVIDIA 621.14 / 621.24 `NVDisplay.Container.exe` log-rewrite bug.
+- Light, limited watching: a check every 15 minutes for 7 days, then it stops by itself; restarts when the graphics driver version changes. Interval, period and limit are configurable. History is a few KB per day.
+- **Clean...** removes only `nvlog*` / `*.nvlgstg` in `ProgramData\NVIDIA Corporation\nvtopps` (optionally NVIDIA shader caches) after a preview and confirmation. Allow-list only, links are never followed, files in use are skipped, everything is logged; optionally the NVIDIA Display Container LS service is briefly stopped and started again.
+- Live bar "NVIDIA programs write: X per day" (full bar = your limit) - a glance tells whether the driver is buggy. The tab refreshes itself every 10 s while it is open, and the page no longer jumps while scrolling.
+- HDD are listed too. New option **Do not let the heads park** (like KeepAliveHD): a tiny write every few seconds to internal hard disks stops the constant clicking. Off by default.
+- Logic tests: `sh tests/run.sh`.
+
+**RU**
+- Новая вкладка **SSD**: занятое место и (для NVMe) износ / общий объём записи по каждому SSD, записанное за 24 часа / 7 суток и список программ, которые пишут больше всех с момента запуска (в сутки). Программы NVIDIA выше предела (по умолчанию 10 ГБ/сутки) краснеют и вызывают предупреждение - так ловится ошибка драйверов NVIDIA 621.14 / 621.24, когда `NVDisplay.Container.exe` переписывает журнал.
+- Лёгкое и ограниченное наблюдение: проверка раз в 15 минут в течение 7 суток, затем остановка; перезапускается при смене версии драйвера. Интервал, срок и предел настраиваются. История - несколько КБ в сутки.
+- **Очистить...** удаляет только `nvlog*` / `*.nvlgstg` в `ProgramData\NVIDIA Corporation\nvtopps` (по желанию кэши шейдеров NVIDIA) после предпросмотра и подтверждения. Только белый список, по ссылкам не ходим, занятые файлы пропускаем, всё пишется в журнал; по желанию служба NVIDIA Display Container LS ненадолго останавливается и запускается снова.
+- Живая шкала «Программы NVIDIA пишут: X в сутки» (полная шкала = ваш предел): сразу видно, глючный ли драйвер. Пока вкладка открыта, она обновляется сама раз в 10 с, а страница больше не прыгает при прокрутке.
+- В списке теперь и HDD. Новая опция **Не давать головкам парковаться** (как KeepAliveHD): крошечная запись раз в несколько секунд на внутренние жёсткие диски убирает постоянные щелчки. По умолчанию выключена.
+- Тесты логики: `sh tests/run.sh`.
+
 ## 1.1.9
 **EN**
 - New tab **Programs**: add the programs that freeze after the graphics driver is restarted (3ds Max, Blender, Photoshop...) with **+ Add .exe…** or **+ From running…**. Before a driver restart, "Fix everything" or a rollback, every running program from the list is closed by force.

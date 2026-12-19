@@ -42,6 +42,28 @@ namespace GpuRescue
         public event EventHandler CheckedChanged { add { box.CheckedChanged += value; } remove { box.CheckedChanged -= value; } }
     }
 
+    /// <summary>Горизонтальная шкала с подписью внутри; цвет зависит от заполнения (до 70% зелёная, до 90% жёлтая, дальше красная).</summary>
+    class Gauge : Control
+    {
+        double val; string cap = "";
+        public Gauge()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Width = SettingsForm.W; Height = 20; Margin = new Padding(3, 1, 3, 3);
+        }
+        public void Set(double v, string caption) { val = Math.Max(0, Math.Min(1, v)); cap = caption ?? ""; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            e.Graphics.Clear(Color.White);
+            Color fill = val < 0.7 ? Color.FromArgb(168, 208, 120) : val < 0.9 ? Color.FromArgb(238, 196, 96) : Color.FromArgb(228, 124, 112);
+            int w = (int)Math.Round((Width - 2) * val);
+            if (w > 0) using (SolidBrush b = new SolidBrush(fill)) e.Graphics.FillRectangle(b, 1, 1, w, Height - 2);
+            using (Pen p = new Pen(Color.FromArgb(160, 156, 140))) e.Graphics.DrawRectangle(p, r);
+            TextRenderer.DrawText(e.Graphics, cap, Font, r, Color.FromArgb(40, 40, 40), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        }
+    }
+
     class SettingsForm : Form
     {
         public static readonly Color Bg = Color.FromArgb(236, 232, 216);      // тёплый бежевый фон окна и вкладок
@@ -57,6 +79,11 @@ namespace GpuRescue
         // вкладка «Программы»
         ListView lvProg; WrapCheck cGuard, cPCopy, cPForce; HotKeyBox hkSave; TextBox tbPrefix; NumericUpDown nWait;
         Button bPRem, bPTest, bPKeys; bool progLoading;
+        // вкладка «SSD»
+        FlowLayoutPanel pgSsd; Label ssdState, ssdHot, ssdNone, ssdScan;
+        const int Slots = 6; Gauge gNv; WrapCheck cHdd; NumericUpDown nHdd; bool ssdBusy; System.Windows.Forms.Timer ssdLive;
+        TableLayoutPanel[] dSlot = new TableLayoutPanel[Slots]; Label[] dHead = new Label[Slots], dInfo = new Label[Slots]; Gauge[] dSpace = new Gauge[Slots], dWear = new Gauge[Slots];
+        ListView lvWr; WrapCheck cSWatch, cSStop, cSCache; NumericUpDown nSInt, nSDays, nSWarn;
         TabControl tabs;
         public Point? RestoreLoc; public Size RestoreSize; public int StartTab;   // для мгновенной смены языка: окно перерисовывается на том же месте
 
@@ -93,7 +120,8 @@ namespace GpuRescue
 
             tabs = new TabControl { Dock = DockStyle.Fill };
             FlowLayoutPanel pgKeys = Page(tabs, Loc.T("tab.keys")), pgRb = Page(tabs, Loc.T("tab.rollback")),
-                            pgPow = Page(tabs, Loc.T("tab.power")), pgPrg = Page(tabs, Loc.T("tab.progs"));
+                            pgPow = Page(tabs, Loc.T("tab.power")), pgPrg = Page(tabs, Loc.T("tab.progs")), pgS = Page(tabs, Loc.T("tab.ssd"));
+            pgSsd = pgS;
 
             gpuLbl = new Label { AutoSize = true, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), MaximumSize = new Size(520, 0), Margin = new Padding(3, 0, 3, 8), ForeColor = Color.FromArgb(76, 140, 0) };
             gpuLbl.Dock = DockStyle.Top; gpuLbl.MaximumSize = new Size(0, 0); gpuLbl.Margin = new Padding(0); gpuLbl.Padding = new Padding(6, 4, 6, 6);
@@ -172,6 +200,7 @@ namespace GpuRescue
             t3.Controls.Add(pr); t3.Controls.Add(cTimers); t3.Controls.Add(cAspm); t3.Controls.Add(cKeep); t3.Controls.Add(cEnforce); t3.Controls.Add(cOnStart);
             pgPow.Controls.Add(Group(Loc.T("g.power"), t3));
             BuildProgramsPage(pgPrg);
+            BuildSsdPage(pgS);
 
             // общее
             TableLayoutPanel t4 = Table(1);
@@ -202,6 +231,7 @@ namespace GpuRescue
             ok.Controls.Add(bClose); ok.Controls.Add(bSave);
             bottom.Controls.Add(ok);
             AcceptButton = bSave; CancelButton = bClose;
+            tabs.SelectedIndexChanged += delegate { if (tabs.SelectedTab == pgSsd.Parent) EnsureSsd(); };
             Controls.Add(tabs); Controls.Add(bottom); Controls.Add(gpuLbl);   // порядок важен для Dock: Fill, затем Bottom, затем Top
             ResumeLayout(false); PerformLayout();
         }
@@ -310,6 +340,236 @@ namespace GpuRescue
             FillProgList(null);
         }
 
+        // ---------- вкладка «SSD» ----------
+        void BuildSsdPage(FlowLayoutPanel pg)
+        {
+            // шкалы и список программ
+            TableLayoutPanel t = Table(1);
+            ssdState = new Label { AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), MaximumSize = new Size(W, 0), Margin = new Padding(3, 2, 3, 6), Text = SsdMonitor.StatusLine() };
+            ssdHot = new Label { AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(180, 30, 30), MaximumSize = new Size(W, 0), Margin = new Padding(3, 0, 3, 6), Visible = false };
+            ssdNone = new Label { AutoSize = true, ForeColor = Muted, MaximumSize = new Size(W, 0), Margin = new Padding(3, 0, 3, 6), Text = Loc.T("ssd.wait") };
+            gNv = new Gauge(); gNv.Set(0, Loc.T("ssd.wait"));
+            t.Controls.Add(ssdState); t.Controls.Add(gNv); t.Controls.Add(ssdHot); t.Controls.Add(ssdNone);
+            for (int i = 0; i < Slots; i++)
+            {
+                TableLayoutPanel sl = Table(1); sl.Margin = new Padding(0, 0, 0, 6); sl.Visible = false;
+                dHead[i] = new Label { AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), MaximumSize = new Size(W, 0), Margin = new Padding(3, 2, 3, 2) };
+                dSpace[i] = new Gauge(); dWear[i] = new Gauge();
+                dInfo[i] = new Label { AutoSize = true, MaximumSize = new Size(W, 0), Margin = new Padding(3, 0, 3, 2) };
+                sl.Controls.Add(dHead[i]); sl.Controls.Add(dSpace[i]); sl.Controls.Add(dWear[i]); sl.Controls.Add(dInfo[i]);
+                dSlot[i] = sl; t.Controls.Add(sl);
+            }
+            t.Controls.Add(new Label { Text = Loc.T("ssd.w.head"), AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), MaximumSize = new Size(W, 0), Margin = new Padding(3, 4, 3, 2) });
+            lvWr = new ListView { View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false, Width = W, Height = 150, Margin = new Padding(3, 0, 3, 3), HeaderStyle = ColumnHeaderStyle.Nonclickable };
+            lvWr.Columns.Add(Loc.T("col.name"), 118); lvWr.Columns.Add(Loc.T("col.written"), 62, HorizontalAlignment.Right); lvWr.Columns.Add(Loc.T("col.running"), 62, HorizontalAlignment.Right);
+            lvWr.Columns.Add(Loc.T("col.perday"), 76, HorizontalAlignment.Right); lvWr.Columns.Add(Loc.T("col.nowday"), 80, HorizontalAlignment.Right);
+            t.Controls.Add(lvWr);
+            t.Controls.Add(new Label { Text = Loc.T("ssd.w.hint"), AutoSize = true, ForeColor = Muted, MaximumSize = new Size(W, 0), Margin = new Padding(3, 2, 3, 6) });
+            TableLayoutPanel br = Grid();
+            br.Controls.Add(Wide(Loc.T("b.srefresh"), delegate { RefreshSsd(); }));
+            br.Controls.Add(Wide(Loc.T("b.swatch"), delegate { WatchAgain(); }));
+            t.Controls.Add(br);
+            pg.Controls.Add(Group(Loc.T("g.ssd"), t));
+
+            // очистка
+            TableLayoutPanel tc = Table(1);
+            tc.Controls.Add(new Label { Text = Loc.T("hint.sclean"), AutoSize = true, ForeColor = Muted, MaximumSize = new Size(W, 0), Margin = new Padding(3, 2, 3, 6) });
+            cSStop = Check(Loc.T("c.sstop"), s.SsdCleanStop); cSCache = Check(Loc.T("c.scache"), s.SsdCleanCache);
+            tc.Controls.Add(cSStop); tc.Controls.Add(cSCache);
+            TableLayoutPanel cb = Grid();
+            cb.Controls.Add(Wide(Loc.T("b.sscan"), delegate { ScanNvidia(); }));
+            cb.Controls.Add(Wide(Loc.T("b.sclean"), delegate { CleanNvidia(); }));
+            tc.Controls.Add(cb);
+            ssdScan = new Label { AutoSize = true, MaximumSize = new Size(W, 0), Margin = new Padding(3, 4, 3, 2) };
+            tc.Controls.Add(ssdScan);
+            pg.Controls.Add(Group(Loc.T("g.sclean"), tc));
+
+            // наблюдение
+            TableLayoutPanel tw = Table(1);
+            cSWatch = Check(Loc.T("c.swatch"), s.SsdWatch);
+            nSInt = new NumericUpDown { Minimum = 5, Maximum = 240, Value = Math.Max(5, Math.Min(240, s.SsdIntervalMin)), Width = 60 };
+            nSDays = new NumericUpDown { Minimum = 0, Maximum = 60, Value = Math.Max(0, Math.Min(60, s.SsdWatchDays)), Width = 60 };
+            nSWarn = new NumericUpDown { Minimum = 1, Maximum = 1000, Value = Math.Max(1, Math.Min(1000, s.SsdWarnGbDay)), Width = 70 };
+            tw.Controls.Add(cSWatch);
+            tw.Controls.Add(NumRow(Loc.T("l.sint"), nSInt)); tw.Controls.Add(NumRow(Loc.T("l.sdays"), nSDays)); tw.Controls.Add(NumRow(Loc.T("l.swarn"), nSWarn));
+            tw.Controls.Add(new Label { Text = Loc.T("hint.swatch"), AutoSize = true, ForeColor = Muted, MaximumSize = new Size(W, 0), Margin = new Padding(3, 4, 3, 2) });
+            pg.Controls.Add(Group(Loc.T("g.swatch"), tw));
+
+            // жёсткие диски
+            TableLayoutPanel th = Table(1);
+            cHdd = Check(Loc.T("c.hdd"), s.HddKeep);
+            nHdd = new NumericUpDown { Minimum = 2, Maximum = 30, Value = Math.Max(2, Math.Min(30, s.HddKeepSec)), Width = 60 };
+            th.Controls.Add(cHdd); th.Controls.Add(NumRow(Loc.T("l.hddsec"), nHdd));
+            th.Controls.Add(new Label { Text = Loc.T("hint.hdd"), AutoSize = true, ForeColor = Muted, MaximumSize = new Size(W, 0), Margin = new Padding(3, 4, 3, 2) });
+            pg.Controls.Add(Group(Loc.T("g.hdd"), th));
+
+            // пока вкладка открыта, данные обновляются сами (это только чтение счётчиков, на диск ничего не пишется)
+            ssdLive = new System.Windows.Forms.Timer { Interval = 10000 };
+            ssdLive.Tick += delegate { if (Visible && WindowState != FormWindowState.Minimized && tabs.SelectedTab == pgSsd.Parent) RefreshSsd(); };
+            ssdLive.Start(); FormClosed += delegate { ssdLive.Stop(); ssdLive.Dispose(); };
+        }
+
+        static FlowLayoutPanel NumRow(string text, NumericUpDown n)
+        {
+            FlowLayoutPanel f = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, MaximumSize = new Size(W, 0), Margin = new Padding(0) };
+            f.Controls.Add(new Label { Text = text, AutoSize = true, Margin = new Padding(3, 6, 3, 0) }); f.Controls.Add(n);
+            return f;
+        }
+
+        /// <summary>Вкладка открыта: показать последние данные и, если они старше двух минут, обновить.</summary>
+        void EnsureSsd()
+        {
+            SsdSnapshot l = SsdMonitor.Latest;
+            ssdState.Text = SsdMonitor.StatusLine();
+            if (l != null) ShowSsd(l);
+            if (l == null || (DateTime.Now - l.Time).TotalSeconds > 120) RefreshSsd();
+        }
+
+        void RefreshSsd()
+        {
+            ssdState.Text = SsdMonitor.StatusLine();
+            if (ssdBusy) return;
+            ssdBusy = true;
+            SsdMonitor.SampleNow(delegate(SsdSnapshot sn) { UiPost(delegate { ssdBusy = false; ShowSsd(sn); }); });
+        }
+
+        void UiPost(Action a)
+        {
+            try { if (!IsDisposed && IsHandleCreated) BeginInvoke(new Action(delegate { if (!IsDisposed) a(); })); } catch { }
+        }
+
+        void WatchAgain()
+        {
+            if (!SsdMonitor.Enabled) { MessageBox.Show(this, Loc.T("ssd.needon"), Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            SsdMonitor.RestartWatch(); ssdState.Text = SsdMonitor.StatusLine();
+        }
+
+        static string Recent(long bytes, TimeSpan span, TimeSpan window)
+        {
+            return span < new TimeSpan((long)(window.Ticks * 0.95)) ? Loc.F("ssd.over", SsdFmt.Bytes(bytes), SsdFmt.Span(span)) : SsdFmt.Bytes(bytes);
+        }
+
+        static void SetText(Label l, string t) { if (l.Text != t) l.Text = t; }
+
+        void ShowSsd(SsdSnapshot sn)
+        {
+            if (sn == null) return;
+            // запоминаем положение прокрутки: без этого страница прыгала вверх, когда менялись размеры подписей
+            Point scroll = new Point(-pgSsd.AutoScrollPosition.X, -pgSsd.AutoScrollPosition.Y);
+            pgSsd.SuspendLayout();
+            try
+            {
+                SetText(ssdState, SsdMonitor.StatusLine());
+                if (ssdNone.Visible != sn.DrivesFailed) ssdNone.Visible = sn.DrivesFailed;
+                SetText(ssdNone, Loc.T("ssd.nodrives"));
+
+                // шкала записи программ NVIDIA: заполнена = предел в сутки
+                double lim = SsdMonitor.LimitPerDay;
+                if (sn.NvidiaPerDay < 1048576) gNv.Set(0, Loc.F("ssd.nv0", SsdFmt.Bytes(lim)));
+                else gNv.Set(sn.NvidiaPerDay / lim, Loc.F("ssd.nv", SsdFmt.Bytes(sn.NvidiaPerDay), SsdFmt.Bytes(sn.NvidiaPerDay / 24), SsdFmt.Bytes(lim)));
+
+                for (int i = 0; i < Slots; i++)
+                {
+                    if (i >= sn.Drives.Count) { if (dSlot[i].Visible) dSlot[i].Visible = false; continue; }
+                    SsdDrive d = sn.Drives[i];
+                    bool hdd = d.TypeKnown && !d.IsSsd;
+                    SetText(dHead[i], (hdd ? "HDD  " : "") + d.Model + (d.Letters.Length > 0 ? "  [" + d.Letters + "]" : "") + (d.Capacity > 0 ? "  -  " + SsdFmt.Bytes(d.Capacity) : ""));
+                    if (d.TotalBytes > 0)
+                    {
+                        double f = (double)d.UsedBytes / d.TotalBytes;
+                        dSpace[i].Set(f, Loc.F("ssd.space", SsdFmt.Bytes(d.UsedBytes), SsdFmt.Bytes(d.TotalBytes), (int)Math.Round(f * 100)));
+                    }
+                    else dSpace[i].Set(0, Loc.T("ssd.nospace"));
+                    if (dWear[i].Visible != d.Smart) dWear[i].Visible = d.Smart;
+                    System.Text.StringBuilder info = new System.Text.StringBuilder();
+                    if (d.Smart)
+                    {
+                        dWear[i].Set(d.WearPct / 100.0, Loc.F("ssd.wear", d.WearPct, d.SparePct, d.TempC));
+                        double perDay = d.PowerOnHours > 0 ? d.WrittenBytes / (d.PowerOnHours / 24.0) : 0;
+                        info.Append(Loc.F("ssd.total", SsdFmt.Bytes(d.WrittenBytes), SsdFmt.Span(TimeSpan.FromHours(d.PowerOnHours)), SsdFmt.Bytes(perDay)));
+                        info.Append("\n");
+                        if (d.D1 >= 0 || d.D7 >= 0)
+                        {
+                            if (d.D1 >= 0) info.Append(Loc.F("ssd.d1", Recent(d.D1, d.D1Span, TimeSpan.FromHours(24))));
+                            if (d.D1 >= 0 && d.D7 >= 0) info.Append("  ·  ");
+                            if (d.D7 >= 0) info.Append(Loc.F("ssd.d7", Recent(d.D7, d.D7Span, TimeSpan.FromDays(7))));
+                        }
+                        else info.Append(Loc.T("ssd.nohist"));
+                        if (d.CritWarn != 0) info.Append("\n" + Loc.F("ssd.crit", d.CritWarn));
+                    }
+                    else info.Append(hdd ? Loc.T("ssd.hddinfo") : Loc.T("ssd.nosmart"));
+                    if (hdd && HddKeep.Active && d.Letters.Length > 0 && HddKeep.Covers(d.Letters)) info.Append("\n" + Loc.F("ssd.hddkept", HddKeep.Seconds));
+                    SetText(dInfo[i], info.ToString());
+                    if (!dSlot[i].Visible) dSlot[i].Visible = true;
+                }
+
+                bool hot = false;
+                // список программ обновляется на месте, если набор строк тот же, - иначе список мигает и теряет выделение
+                bool same = lvWr.Items.Count == sn.Writers.Count;
+                for (int i = 0; same && i < sn.Writers.Count; i++) if (lvWr.Items[i].Text != sn.Writers[i].Name) same = false;
+                lvWr.BeginUpdate();
+                if (!same) lvWr.Items.Clear();
+                for (int i = 0; i < sn.Writers.Count; i++)
+                {
+                    SsdWriter w = sn.Writers[i];
+                    ListViewItem it = same ? lvWr.Items[i] : new ListViewItem(w.Name);
+                    string[] cells = { w.Name, SsdFmt.Bytes(w.Bytes), SsdFmt.Span(w.Running), SsdFmt.Bytes(w.PerDay), w.NowPerDay >= 0 ? SsdFmt.Bytes(w.NowPerDay) : "-" };
+                    if (same) { for (int c = 1; c < 5; c++) if (it.SubItems[c].Text != cells[c]) it.SubItems[c].Text = cells[c]; }
+                    else for (int c = 1; c < 5; c++) it.SubItems.Add(cells[c]);
+                    it.ForeColor = w.Hot ? Color.FromArgb(180, 30, 30) : lvWr.ForeColor;
+                    if (w.Hot && !hot) { hot = true; SetText(ssdHot, Loc.F("ssd.hot", w.Name, SsdFmt.Bytes(w.NowPerDay >= 0 ? w.NowPerDay : w.PerDay), (int)nSWarn.Value)); }
+                    if (!same) lvWr.Items.Add(it);
+                }
+                lvWr.EndUpdate();
+                if (ssdHot.Visible != hot) ssdHot.Visible = hot;
+            }
+            finally
+            {
+                pgSsd.ResumeLayout(true);
+                pgSsd.AutoScrollPosition = scroll;   // вернуть прокрутку на то же место
+            }
+        }
+
+        void ScanNvidia()
+        {
+            bool caches = cSCache.Checked; ssdScan.Text = Loc.T("ssd.wait");
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<CleanItem> items = SsdCleaner.Scan(caches);
+                UiPost(delegate { ShowScan(items); });
+            });
+        }
+
+        void ShowScan(List<CleanItem> items)
+        {
+            if (items.Count == 0) { ssdScan.Text = Loc.T("sc.none"); return; }
+            long sum = 0; foreach (CleanItem it in items) sum += it.Size;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder(Loc.F("sc.found", items.Count, SsdFmt.Bytes(sum)));
+            int n = 0;
+            foreach (CleanItem it in items) { if (n++ >= 4) { sb.Append("\n..."); break; } sb.Append("\n" + it.Path + "  (" + SsdFmt.Bytes(it.Size) + ")"); }
+            ssdScan.Text = sb.ToString();
+        }
+
+        void CleanNvidia()
+        {
+            bool caches = cSCache.Checked, stop = cSStop.Checked; ssdScan.Text = Loc.T("ssd.wait");
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<CleanItem> items = SsdCleaner.Scan(caches);
+                UiPost(delegate { ConfirmClean(items, caches, stop); });
+            });
+        }
+
+        void ConfirmClean(List<CleanItem> items, bool caches, bool stop)
+        {
+            ShowScan(items);
+            if (items.Count == 0) return;
+            long sum = 0; foreach (CleanItem it in items) sum += it.Size;
+            string q = Loc.F(stop ? "cl.confirm" : "cl.confirm2", items.Count, SsdFmt.Bytes(sum));
+            if (MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            app.DoSsdClean(caches, stop);
+        }
+
         void ShowRunning(Button anchor)
         {
             ContextMenuStrip m = new ContextMenuStrip();
@@ -354,6 +614,8 @@ namespace GpuRescue
             s.DisableTimers = cTimers.Checked; s.DisableAspm = cAspm.Checked; s.KeepAwake = cKeep.Checked;
             s.GuardEnabled = cGuard.Checked; s.GuardForce = cPForce.Checked; s.CopyPrefix = tbPrefix.Text.Length > 0 ? tbPrefix.Text : "_"; s.SaveWait = (int)nWait.Value;
             s.EnforcePlan = cEnforce.Checked; s.ApplyOnStart = cOnStart.Checked; s.Sound = cSound.Checked; s.Notify = cNotify.Checked; s.ShowGpu = cGpu.Checked; s.Language = cbLang.SelectedIndex == 1 ? "ru" : "en";
+            s.SsdWatch = cSWatch.Checked; s.SsdIntervalMin = (int)nSInt.Value; s.SsdWatchDays = (int)nSDays.Value; s.SsdWarnGbDay = (int)nSWarn.Value;
+            s.SsdCleanStop = cSStop.Checked; s.SsdCleanCache = cSCache.Checked; s.HddKeep = cHdd.Checked; s.HddKeepSec = (int)nHdd.Value;
         }
 
         string LineFor(AppSettings st)

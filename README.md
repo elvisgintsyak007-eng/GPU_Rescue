@@ -17,6 +17,16 @@
 
 All hotkeys can be changed in *Settings*. The UI is English / Russian.
 
+### SSD / HDD: watch writes, find the culprit, clean (1.2.0)
+
+Tab **SSD / HDD** shows, for every SSD: used space, wear and the total written (NVMe drives report it), what was written in the last 24 hours / 7 days, and **which programs write the most**. Windows counts the bytes each program has written since it started, so a runaway process shows up at once: e.g. `NVDisplay.Container.exe` - *412 GB in 3 d 4 h, about 129 GB per day*. NVIDIA programs above the limit (default 10 GB/day) are highlighted red and a warning pops up. This is how the NVIDIA 621.14 / 621.24 driver bug (the container rewrites `nvtopps\nct\nvlog.nvlgstg` all the time; fixed in 621.40) looks.
+
+- **Live bar** *NVIDIA programs write: X per day* (a full bar = your limit, default 10 GB/day): green and empty is normal, red means a buggy driver. The tab refreshes itself every 10 s while it is open (reading counters only).
+- **Not endless:** one check every 15 minutes for 7 days, then it stops by itself. A new watch starts automatically when the graphics driver version changes. Reading counters never wears an SSD; GPU Rescue's own history is a few KB per day (`ProgramData\GPU Rescue\ssd-history.txt`).
+- **Clean...** deletes only the known NVIDIA log files (`nvlog*`, `*.nvlgstg` in `ProgramData\NVIDIA Corporation\nvtopps`), optionally the shader caches. Preview and confirmation first; no Windows files, driver, NVIDIA settings or registry; links/junctions are never followed; files in use are skipped; every deleted file is logged. Optionally the *NVIDIA Display Container LS* service is stopped for a few seconds and started again, so the log is not locked.
+- **Hard disks (HDD)** are listed too (space only). Option **Do not let the heads park** (like KeepAliveHD, off by default): a tiny write every few seconds (default 5) to internal hard disks stops the constant clicking. The disk then never spins down; unchecking removes the hidden `.gpurescue-keepalive` file. SSD and USB drives are not touched.
+- Needs administrator rights (the program has them). SATA / RAID / USB drives show space and the program list, but not the total written.
+
 ### Programs that freeze after a driver restart (1.1.9)
 
 Some programs (3ds Max, Blender, Photoshop...) lose the connection to the graphics driver when it is restarted and then hang for good. In *Settings → Programs* add their `.exe` files. Before every driver restart / full fix / rollback GPU Rescue will, for each running program from the list:
@@ -63,7 +73,7 @@ You installed a bad (usually the newest) driver and the picture is broken? Press
 - Use at your own risk. No warranty.
 
 ### Install
-Download `release/GPU_Rescue_Setup_1.1.9.exe`, run it, open the tray icon → *Settings* → set the stable driver path → *Save*.
+Download `release/GPU_Rescue_Setup_1.2.0.exe`, run it, open the tray icon → *Settings* → set the stable driver path → *Save*.
 
 ### Build
 ```
@@ -86,6 +96,16 @@ Source is in `src/` (C#, WinForms), installer script `setup.nsi`, icon generator
 | `Ctrl+Alt+F9` | **Откат на стабильный драйвер** (новое в 1.1) |
 
 Клавиши меняются в *Настройках*. Интерфейс на русском и английском.
+
+### SSD / HDD: наблюдение за записью, виновник, очистка (1.2.0)
+
+Вкладка **SSD / HDD** показывает по каждому SSD: занятое место, износ и общий объём записи (это сообщают NVMe-диски), сколько записано за 24 часа / 7 суток, и **какие программы пишут больше всех**. Windows считает байты, записанные каждой программой с её запуска, поэтому «взбесившийся» процесс виден сразу: например `NVDisplay.Container.exe` - *412 ГБ за 3 сут 4 ч, около 129 ГБ в сутки*. Программы NVIDIA выше предела (по умолчанию 10 ГБ/сутки) подсвечиваются красным и появляется предупреждение. Так выглядит ошибка драйвера NVIDIA 621.14 / 621.24 (контейнер постоянно перезаписывает `nvtopps\nct\nvlog.nvlgstg`; исправлено в 621.40).
+
+- **Живая шкала** *Программы NVIDIA пишут: X в сутки* (полная шкала = ваш предел, по умолчанию 10 ГБ/сутки): зелёная и пустая - норма, красная - драйвер глючит. Пока вкладка открыта, она обновляется сама раз в 10 с (только чтение счётчиков).
+- **Не бесконечно:** проверка раз в 15 минут в течение 7 суток, потом наблюдение останавливается само. При смене версии драйвера видеокарты новое наблюдение стартует автоматически. Чтение счётчиков SSD не изнашивает; собственная история GPU Rescue - несколько КБ в сутки (`ProgramData\GPU Rescue\ssd-history.txt`).
+- **Очистить...** удаляет только известные файлы журнала NVIDIA (`nvlog*`, `*.nvlgstg` в `ProgramData\NVIDIA Corporation\nvtopps`), по желанию кэши шейдеров. Сначала предпросмотр и подтверждение; файлы Windows, драйвер, настройки NVIDIA и реестр не затрагиваются; по ссылкам и junction не ходим; занятые файлы пропускаются; каждый удалённый файл пишется в журнал. По желанию служба *NVIDIA Display Container LS* на несколько секунд останавливается и снова запускается, чтобы журнал не был занят.
+- **Жёсткие диски (HDD)** тоже в списке (только место). Опция **Не давать головкам парковаться** (как KeepAliveHD, по умолчанию выключена): крошечная запись раз в несколько секунд (по умолчанию 5) на внутренние жёсткие диски убирает постоянные щелчки. Диск при этом не останавливает вращение; если снять галочку, скрытый файл `.gpurescue-keepalive` удаляется. SSD и USB-диски не затрагиваются.
+- Нужны права администратора (у программы они есть). У SATA / RAID / USB-дисков видны место и список программ, но не общий объём записи.
 
 ### Программы, которые зависают после перезапуска драйвера (1.1.9)
 
@@ -133,7 +153,7 @@ Source is in `src/` (C#, WinForms), installer script `setup.nsi`, icon generator
 - Используйте на свой риск, без гарантий.
 
 ### Установка
-Скачайте `release/GPU_Rescue_Setup_1.1.9.exe`, запустите, откройте значок в трее → *Настройки* → укажите путь к стабильному драйверу → *Сохранить*.
+Скачайте `release/GPU_Rescue_Setup_1.2.0.exe`, запустите, откройте значок в трее → *Настройки* → укажите путь к стабильному драйверу → *Сохранить*.
 
 ### Сборка
 ```

@@ -83,6 +83,15 @@ namespace GpuRescue
         public bool GuardForce = false;        // закрывать, даже если копию сохранить не удалось
         public string CopyPrefix = "_";        // префикс имени копии
         public int SaveWait = 45;              // сколько секунд ждать сохранения копии
+        // v1.2.0: наблюдение за записью на SSD (редкий опрос, ограниченный по времени)
+        public bool SsdWatch = true;           // следить за записью на SSD
+        public int SsdIntervalMin = 15;        // как часто опрашивать, минут (5..240)
+        public int SsdWatchDays = 7;           // сколько суток наблюдать, потом автостоп; 0 = без ограничения
+        public int SsdWarnGbDay = 10;          // предупредить, если процесс NVIDIA пишет больше этого, ГБ в сутки
+        public bool SsdCleanStop = true;       // при очистке ненадолго остановить службу NVIDIA Display Container LS, чтобы освободить занятые файлы
+        public bool SsdCleanCache = false;     // при очистке удалить ещё и кэши шейдеров NVIDIA
+        public bool HddKeep = false;           // не давать жёстким дискам парковать головки (как KeepAliveHD)
+        public int HddKeepSec = 5;             // как часто писать крошечный файл, секунд (2..30)
         public string Language = "en";
         public string UltimateGuid = "";      // служебное: GUID копии плана «Максимальная производительность»        // "en" (по умолчанию) или "ru"
 
@@ -127,6 +136,12 @@ namespace GpuRescue
                     s.SaveWait = Math.Max(5, Math.Min(600, Convert.ToInt32(k.GetValue("SaveWait", s.SaveWait))));
                     string[] pl = k.GetValue("Programs") as string[];
                     if (pl != null) foreach (string line in pl) { GuardedProgram gp = GuardedProgram.Parse(line); if (gp != null) s.Programs.Add(gp); }
+                    s.SsdWatch = B(k, "SsdWatch", s.SsdWatch);
+                    s.SsdIntervalMin = Math.Max(5, Math.Min(240, Convert.ToInt32(k.GetValue("SsdIntervalMin", s.SsdIntervalMin))));
+                    s.SsdWatchDays = Math.Max(0, Math.Min(60, Convert.ToInt32(k.GetValue("SsdWatchDays", s.SsdWatchDays))));
+                    s.SsdWarnGbDay = Math.Max(1, Math.Min(1000, Convert.ToInt32(k.GetValue("SsdWarnGbDay", s.SsdWarnGbDay))));
+                    s.SsdCleanStop = B(k, "SsdCleanStop", s.SsdCleanStop); s.SsdCleanCache = B(k, "SsdCleanCache", s.SsdCleanCache);
+                    s.HddKeep = B(k, "HddKeep", s.HddKeep); s.HddKeepSec = Math.Max(2, Math.Min(30, Convert.ToInt32(k.GetValue("HddKeepSec", s.HddKeepSec))));
                     string lg = k.GetValue("Language") as string; if (lg == "ru" || lg == "en") s.Language = lg;
                 }
             }
@@ -156,6 +171,10 @@ namespace GpuRescue
                     k.SetValue("CopyPrefix", CopyPrefix ?? "_", RegistryValueKind.String); k.SetValue("SaveWait", SaveWait, RegistryValueKind.DWord);
                     List<string> pl = new List<string>(); foreach (GuardedProgram gp in Programs) pl.Add(gp.Serialize());
                     k.SetValue("Programs", pl.ToArray(), RegistryValueKind.MultiString);
+                    SetB(k, "SsdWatch", SsdWatch); k.SetValue("SsdIntervalMin", SsdIntervalMin, RegistryValueKind.DWord);
+                    k.SetValue("SsdWatchDays", SsdWatchDays, RegistryValueKind.DWord); k.SetValue("SsdWarnGbDay", SsdWarnGbDay, RegistryValueKind.DWord);
+                    SetB(k, "SsdCleanStop", SsdCleanStop); SetB(k, "SsdCleanCache", SsdCleanCache);
+                    SetB(k, "HddKeep", HddKeep); k.SetValue("HddKeepSec", HddKeepSec, RegistryValueKind.DWord);
                     k.SetValue("Language", Language, RegistryValueKind.String);
                 }
             }

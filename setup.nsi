@@ -1,6 +1,6 @@
 Unicode true
 !define APP "GPU Rescue"
-!define VER "1.1.9"
+!define VER "1.2.0"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 
 !include "MUI2.nsh"
@@ -12,7 +12,7 @@ RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "${APP} ${VER}"
 
-VIProductVersion "1.1.9.0"
+VIProductVersion "1.2.0.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} Setup"
 VIAddVersionKey "FileVersion" "${VER}"

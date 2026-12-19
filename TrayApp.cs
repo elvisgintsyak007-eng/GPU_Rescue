@@ -46,6 +46,7 @@ namespace GpuRescue
             try { if (S.UltimateGuid.Length > 0) PowerManager.Learned = new Guid(S.UltimateGuid); } catch { }
 
             ProgramGuard.Report = delegate(string text, bool warn) { ui.Post(delegate { Balloon("GPU Rescue", text, warn ? ToolTipIcon.Warning : ToolTipIcon.Info); }, null); };
+            SsdMonitor.Report = delegate(string text, bool warn) { ui.Post(delegate { if (warn && S.Sound) Sound.Fail(); Balloon("GPU Rescue", text, warn ? ToolTipIcon.Warning : ToolTipIcon.Info); }, null); };
             tray.Icon = LoadIcon();
             tray.Text = "GPU Rescue";
             tray.ContextMenuStrip = BuildMenu();
@@ -65,6 +66,7 @@ namespace GpuRescue
             if (S.BlockWu) ThreadPool.QueueUserWorkItem(delegate { WuBlock.Set(true); });
             ThreadPool.QueueUserWorkItem(delegate { AutoStart.EnsureResume(); });
             lastDriverVer = DriverRescue.CurrentVersion();
+            SsdMonitor.Configure(S); HddKeep.Configure(S); SsdMonitor.OnDriverVersion(lastDriverVer);   // v1.2.0: наблюдение за записью на SSD
             if (DriverRescue.IsPending()) Run("act.rollback", delegate(AppSettings sn) { ResumeWork(sn); });   // незавершённый откат - довести до конца
             watch.Interval = 30000; watch.Tick += delegate { WatchTick(); }; watch.Start();
 
@@ -208,6 +210,22 @@ namespace GpuRescue
 
         public void DoRollback() { Run("act.rollback", delegate(AppSettings s) { RollbackWork(s); }); }
 
+        /// <summary>Очистка файлов журнала NVIDIA (вкладка SSD): идёт через общую очередь действий, поэтому не пересекается с перезапуском драйвера и откатом.</summary>
+        public void DoSsdClean(bool caches, bool stopService) { Run("act.clean", delegate(AppSettings s) { CleanWork(caches, stopService); }); }
+
+        void CleanWork(bool caches, bool stopService)
+        {
+            GpuMonitor.Suspend();
+            try
+            {
+                CleanResult r = SsdCleaner.Clean(caches, stopService);
+                string msg = r.Deleted == 0 && r.Skipped == 0 ? Loc.T("cl.none") : Loc.F("cl.done", r.Deleted, SsdFmt.Bytes(r.Freed)) + (r.Skipped > 0 ? " " + Loc.F("cl.skipped", r.Skipped) : "");
+                ui.Post(delegate { Balloon("GPU Rescue", msg, r.Skipped > 0 ? ToolTipIcon.Warning : ToolTipIcon.Info); }, null);
+                if (r.RestartFailed) throw new Exception(Loc.T("cl.norestart"));
+            }
+            finally { GpuMonitor.Resume(4000); }
+        }
+
         void RollbackWork(AppSettings s)
         {
             GpuMonitor.Suspend();
@@ -247,18 +265,19 @@ namespace GpuRescue
 
         void WatchTick()
         {
-            if (!S.WatchDriver || busy != 0) return;
+            if (busy != 0 || (!S.WatchDriver && !S.SsdWatch)) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
                     string cur = DriverRescue.CurrentVersion();
                     if (cur.Length == 0 || busy != 0) return;
+                    SsdMonitor.OnDriverVersion(cur);   // новая версия драйвера - новое наблюдение за записью на SSD
                     if (lastDriverVer.Length > 0 && cur != lastDriverVer)
                     {
                         string old = lastDriverVer; lastDriverVer = cur;
                         Log.Write("Graphics driver version changed: " + old + " -> " + cur);
-                        if (S.StablePath.Length > 0 && cur != S.KnownGood)
+                        if (S.WatchDriver && S.StablePath.Length > 0 && cur != S.KnownGood)
                             ui.Post(delegate { if (S.Sound) Sound.Fail(); Balloon(Loc.T("act.err"), Loc.F("rb.changed", DriverName.Nice(old), DriverName.Nice(cur), S.HkRollback), ToolTipIcon.Warning); }, null);
                     }
                     else lastDriverVer = cur;
@@ -317,7 +336,7 @@ namespace GpuRescue
             if (!ok) throw new Exception(Loc.F("err.driver", detail));
         }
 
-        static string LogName(string k) { return k == "act.driver" ? "Driver restart" : k == "act.power" ? "Power mode" : k == "act.rollback" ? "Driver rollback" : k == "act.guard" ? "Close programs" : "Full fix"; }
+        static string LogName(string k) { return k == "act.driver" ? "Driver restart" : k == "act.power" ? "Power mode" : k == "act.rollback" ? "Driver rollback" : k == "act.guard" ? "Close programs" : k == "act.clean" ? "NVIDIA files cleanup" : "Full fix"; }
 
         delegate void Work(AppSettings s);
         void Run(string titleKey, Work work)
@@ -332,7 +351,7 @@ namespace GpuRescue
                     work(snap);
                     if (snap.Sound) Sound.Ok();
                     Log.Write(LogName(titleKey) + ": done");
-                    if (snap.Notify && titleKey != "act.rollback" && titleKey != "act.guard") ui.Post(delegate { Balloon("GPU Rescue", Loc.F("act.done", Loc.T(titleKey)), ToolTipIcon.Info); }, null);
+                    if (snap.Notify && titleKey != "act.rollback" && titleKey != "act.guard" && titleKey != "act.clean") ui.Post(delegate { Balloon("GPU Rescue", Loc.F("act.done", Loc.T(titleKey)), ToolTipIcon.Info); }, null);
                 }
                 catch (Exception ex)
                 {
@@ -387,6 +406,7 @@ namespace GpuRescue
         {
             bool planChanged = S.PlanKind != ns.PlanKind;
             S = ns; S.Save(); Loc.Lang = S.Language;
+            SsdMonitor.Configure(S); HddKeep.Configure(S);
             if (planChanged)
             {
                 PowerManager.ResetEffective();
@@ -464,7 +484,7 @@ namespace GpuRescue
         {
             Watchdog.MarkClean(); Log.Write("Exit requested by the user.");
             Native.SetThreadExecutionState(Native.ES_CONTINUOUS);
-            enforce.Stop(); watch.Stop(); gpuTimer.Stop(); GpuMonitor.Stop();
+            enforce.Stop(); watch.Stop(); gpuTimer.Stop(); GpuMonitor.Stop(); SsdMonitor.Stop(); HddKeep.Stop();
             Native.UnregisterHotKey(hw.Handle, ID_DRIVER); Native.UnregisterHotKey(hw.Handle, ID_POWER); Native.UnregisterHotKey(hw.Handle, ID_FULL); Native.UnregisterHotKey(hw.Handle, ID_ROLLBACK);
             if (rwh != null) rwh.Unregister(null);
             tray.Visible = false; tray.Dispose();
