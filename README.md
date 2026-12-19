@@ -17,6 +17,26 @@
 
 All hotkeys can be changed in *Settings*. The UI is English / Russian.
 
+### Why it exists: black screen, lost signal (1.0 / 1.1)
+
+The first version was made for one problem: the picture disappears while Windows keeps running. Typical case: the monitor (or Windows) switches the display to power-saving mode, and after that the graphics card does not bring the signal back. The monitor says "No signal" - most often on DisplayPort - while the PC, sound and network still work. In other words the video card loses the link to the monitor: after the low-power state the DisplayPort handshake fails and the picture only returns after a driver restart or a re-plugged cable.
+
+What GPU Rescue does about it:
+
+- **Restarts the graphics driver** (`Ctrl+Alt+F10`) without a reboot - the same idea as the Windows shortcut `Win+Ctrl+Shift+B`. The picture normally comes back within seconds.
+- **Keeps the PC out of the power states that cause it** (`Ctrl+Alt+F11`, also applied when the program starts): High / Maximum performance plan; sleep, hibernation, display and disk turn-off disabled; **PCI Express power saving (ASPM / Link State Power Management) disabled** - the setting most often recommended for "no signal after wake"; the PC and the display are kept awake while the program runs.
+- **Does not let Windows switch to the Balanced plan by itself.** Drivers, updates, OEM utilities or Windows may silently switch the plan back to Balanced, and the energy-saving behaviour (monitor off, link power saving) returns with it. Every 10 seconds the program checks the active plan; if it was changed, your plan is restored at once and you get a short notice. Switch off with *Watch the power plan* in Settings.
+- **Fix everything** (`Ctrl+Alt+F12`) does both.
+
+**Why the program has its own hotkeys instead of `Win+Ctrl+Shift+B`.** That built-in Windows shortcut restarts the graphics driver, but it does not always work, because it needs the **Windows key**, and the Windows key is often switched off:
+- keyboard / mouse software can disable it - for example **Razer Synapse** (it gets installed with a Razer mouse too): its *Game Mode* turns the Win key off, and closing Synapse brings it back;
+- Windows settings in the registry (Scancode Map, `NoWinKeys`, `DisabledHotkeys`) can do the same;
+- a gaming keyboard may have a hardware *Win Lock* switch (Fn+Win, Fn+F6 ...).
+
+GPU Rescue's hotkeys are `Ctrl+Alt+F-keys` - no Win key at all - and the driver is restarted through the Windows device API (SetupAPI), not by pressing keys. Sending `Win+Ctrl+Shift+B` is used only as the very last fallback. The **Win key...** button in Settings looks for registry blocks and removes them (a restart is needed); Synapse's Game Mode has to be switched off in Synapse itself.
+
+What it cannot do: a driver restart only helps when the black screen is caused by the graphics driver. A bad cable, a dead monitor or a driver that has crashed completely will not be fixed (see the table below). If "No signal" keeps coming back on DisplayPort, also try another cable and the DisplayPort deep sleep / DP version setting in the monitor's menu.
+
 ### SSD / HDD: watch writes, find the culprit, clean (1.2.0)
 
 Tab **SSD / HDD** shows, for every SSD: used space, wear and the total written (NVMe drives report it), what was written in the last 24 hours / 7 days, and **which programs write the most**. Windows counts the bytes each program has written since it started, so a runaway process shows up at once: e.g. `NVDisplay.Container.exe` - *412 GB in 3 d 4 h, about 129 GB per day*. NVIDIA programs above the limit (default 10 GB/day) are highlighted red and a warning pops up. This is how the NVIDIA 621.14 / 621.24 driver bug (the container rewrites `nvtopps\nct\nvlog.nvlgstg` all the time; fixed in 621.40) looks.
@@ -96,6 +116,26 @@ Source is in `src/` (C#, WinForms), installer script `setup.nsi`, icon generator
 | `Ctrl+Alt+F9` | **Откат на стабильный драйвер** (новое в 1.1) |
 
 Клавиши меняются в *Настройках*. Интерфейс на русском и английском.
+
+### Зачем это нужно: чёрный экран, потеря сигнала (1.0 / 1.1)
+
+Первая версия делалась под одну проблему: картинка пропадает, а Windows продолжает работать. Типичный случай: монитор (или Windows) переводит дисплей в энергосберегающий режим, и после этого видеокарта не возвращает сигнал. Монитор пишет «Нет сигнала» - чаще всего на DisplayPort - а компьютер, звук и сеть работают. Иначе говоря, видеокарта теряет связь с монитором: после режима пониженного питания «рукопожатие» DisplayPort не проходит, и картинка возвращается только после перезапуска драйвера или переткнутого кабеля.
+
+Что с этим делает GPU Rescue:
+
+- **Перезапускает драйвер видеокарты** (`Ctrl+Alt+F10`) без перезагрузки - та же идея, что у сочетания Windows `Win+Ctrl+Shift+B`. Картинка обычно возвращается за несколько секунд.
+- **Не пускает ПК в режимы питания, из-за которых это случается** (`Ctrl+Alt+F11`, применяется и при запуске программы): план «Высокая / Максимальная производительность»; отключены сон, гибернация, выключение экрана и дисков; **отключено энергосбережение PCI Express (ASPM / Link State Power Management)** - самая частая рекомендация при «нет сигнала после пробуждения»; пока программа работает, ПК и экран не засыпают.
+- **Не даёт Windows самовольно переключиться на план «Сбалансированный».** Драйверы, обновления, утилиты производителя или сама Windows иногда тихо возвращают «Сбалансированный», а вместе с ним возвращается и энергосбережение (выключение монитора, экономия питания шины). Раз в 10 секунд программа проверяет активный план; если его сменили - сразу возвращает ваш и коротко сообщает об этом. Отключается галочкой *Следить за планом питания* в настройках.
+- **Исправить всё сразу** (`Ctrl+Alt+F12`) делает и то, и другое.
+
+**Почему у программы свои горячие клавиши, а не `Win+Ctrl+Shift+B`.** Это встроенное сочетание Windows перезапускает драйвер видеокарты, но работает не всегда: ему нужна **клавиша Win**, а она часто отключена:
+- программа для клавиатуры или мыши может её отключать - например **Razer Synapse** (он ставится и вместе с мышью Razer): его *игровой режим* выключает Win, а если закрыть Synapse, клавиша возвращается;
+- настройки Windows в реестре (Scancode Map, `NoWinKeys`, `DisabledHotkeys`) делают то же самое;
+- на игровой клавиатуре может быть аппаратный переключатель *Win Lock* (Fn+Win, Fn+F6 ...).
+
+Горячие клавиши GPU Rescue - `Ctrl+Alt+F-клавиши`, без Win вообще, а драйвер перезапускается через системный интерфейс устройств (SetupAPI), а не нажатием клавиш. Отправка `Win+Ctrl+Shift+B` используется только как самый последний запасной вариант. Кнопка **Клавиша Win...** в настройках ищет блокировки в реестре и убирает их (нужна перезагрузка); игровой режим Synapse нужно выключить в самом Synapse.
+
+Чего программа не умеет: перезапуск драйвера помогает, только если чёрный экран вызван драйвером видеокарты. Плохой кабель, неисправный монитор или полностью упавший драйвер так не лечатся (см. таблицу ниже). Если «Нет сигнала» на DisplayPort возвращается снова и снова, попробуйте ещё другой кабель и настройку DisplayPort deep sleep / версии DP в меню монитора.
 
 ### SSD / HDD: наблюдение за записью, виновник, очистка (1.2.0)
 
